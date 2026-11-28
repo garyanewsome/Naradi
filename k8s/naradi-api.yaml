@@ -51,6 +51,14 @@ spec:
               name: naradi-connector-secret
               key: token
               optional: true
+        # Optional: without this secret audio jobs by chat stay off.
+        # See docs/audio-jobs.md.
+        - name: AUDIOFORGE_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: naradi-audioforge-secret
+              key: token
+              optional: true
         volumeMounts:
         - name: naradi-data
           mountPath: /data

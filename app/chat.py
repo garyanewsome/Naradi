@@ -2,12 +2,13 @@ import asyncio
 import inspect
 import json
 import logging
+import re
 
 import httpx
 
 from app.config import CHAT_MODEL, CODEBASE_SEARCHER_URL, IRIS_URL, OLLAMA_HOST, OLLAMA_NUM_CTX, SYSTEM_PROMPT
-from app import daily_chat, habit_chat, save_guard, show_chat, workout_chat
-from app.tools import TOOL_HANDLERS, select_tools
+from app import audio_jobs, daily_chat, habit_chat, save_guard, show_chat, workout_chat
+from app.tools import TOOL_HANDLERS, select_tools, with_audio_tools
 
 MAX_TOOL_ITERATIONS = 5
 
@@ -130,6 +131,7 @@ TOOL_STATUS = {
     "transcribe_melody": "Transcribing the melody…",
     "suggest_pod_go_tone": "Analyzing the tone…",
     "read_attachment": "Reading the attachment…",
+    "start_audio_job": "Sending the job to the homelab…",
 }
 
 # While a tool runs with nothing new to say, send a no-op event this often so
@@ -204,10 +206,15 @@ async def run_chat_stream(
     has_attachments = any(m.get("attachments") for m in messages)
     active_tools = select_tools([m.get("content", "") for m in messages[-2:]], has_attachments)
     typed = [m.get("content", "") for m in messages if m.get("role") == "user"]
+    if audio_jobs.follow_up(typed):
+        active_tools = with_audio_tools(active_tools, typed[-1])
     show_chat.said.set(" ".join(typed[-3:]))
     show_chat.latest.set(typed[-1] if typed else "")
     habit_chat.latest.set(typed[-1] if typed else "")
     habit_chat.saved.set(set())
+    audio_jobs.said.set(" ".join(typed[-3:]))
+    audio_jobs.latest.set(typed[-1] if typed else "")
+    audio_jobs.tried.set(set())
     notes = [workout_chat.report_note(typed[-1] if typed else ""), daily_chat.report_note(typed[-1] if typed else "")]
     try:
         notes.append(habit_chat.report_note(typed[-1] if typed else ""))
@@ -221,8 +228,19 @@ async def run_chat_stream(
     latest = typed[-1] if typed else ""
     offered = {t["function"]["name"] for t in active_tools}
     if not save_guard.should_check(latest, offered):
-        async for event in _run_turn(messages, model, think, active_tools, conversation_id, set()):
-            yield event
+        events = _run_turn(messages, model, think, active_tools, conversation_id, set())
+        if "audio_job_status" not in offered:
+            async for event in events:
+                yield event
+            return
+        # Held too, so a promise to report back can be taken out.
+        reply = ""
+        async for kind, value in _held(events):
+            if kind == "content":
+                reply += value
+            else:
+                yield (kind, value)
+        yield ("content", _tidy(reply, offered))
         return
 
     # The reply is held back until what it claims can be compared with what ran.
@@ -233,6 +251,7 @@ async def run_chat_stream(
             reply += value
         else:
             yield (kind, value)
+    reply = _tidy(reply, offered)
     if wrote or not save_guard.claims(reply, offered):
         yield ("content", reply)
         return
@@ -252,8 +271,18 @@ async def run_chat_stream(
             yield (kind, value)
     if not reply.strip() or (not wrote and save_guard.claims(reply, offered)):
         logger.warning("The second try didn't save either")
-        reply = save_guard.NOTHING_SAVED
-    yield ("content", reply)
+        reply = save_guard.nothing_done(offered, latest, bool(audio_jobs.tried.get()))
+    yield ("content", _tidy(reply, offered))
+
+
+def _without_marker(reply: str) -> str:
+    """gemma4 sometimes starts a reply with its own "thought" channel marker."""
+    return re.sub(r"^\s*thought\s*<channel\|>", "", reply)
+
+
+def _tidy(reply: str, offered: set[str]) -> str:
+    reply = _without_marker(reply)
+    return audio_jobs.without_promises(reply) if "audio_job_status" in offered else reply
 
 
 async def _held(events):

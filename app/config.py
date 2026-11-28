@@ -72,6 +72,11 @@ CODEBASE_SEARCHER_URL = os.environ.get("CODEBASE_SEARCHER_URL", "http://192.168.
 # through it; CodebaseSearcher used to be that and no longer is.
 VAULT_KEEPER_URL = os.environ.get("VAULT_KEEPER_URL", "http://192.168.1.157:8310")
 
+# The audioforge job server (audio-scripts), bare-metal on the host: stem splits
+# and MIDI by chat (app/audio_jobs.py). Without a token those are off.
+AUDIOFORGE_URL = os.environ.get("AUDIOFORGE_URL", "http://192.168.1.157:8320").rstrip("/")
+AUDIOFORGE_TOKEN = os.environ.get("AUDIOFORGE_TOKEN", "").strip()
+
 # Lets the Claude desktop connector read lifting through /connector/ routes
 # (app/connector.py). Empty means those routes are off.
 CONNECTOR_TOKEN = os.environ.get("CONNECTOR_TOKEN", "").strip()

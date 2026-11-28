@@ -25,7 +25,7 @@ from app.config import (
     UPLOADS_DIR,
     VAULT_KEEPER_URL,
 )
-from app import chore_chat, daily_chat, db, documents, habit_chat, music, planner_db, show_chat, tone_analysis, web, workout_chat
+from app import audio_jobs, chore_chat, daily_chat, db, documents, habit_chat, music, planner_db, show_chat, tone_analysis, web, workout_chat
 from app.pod_go_reference import AMPS_CLEAN, AMPS_CRUNCH, AMPS_HIGH_GAIN, CABS_COMMON, EFFECTS_SHORT
 
 logger = logging.getLogger("naradi")
@@ -174,6 +174,18 @@ def lift_history(exercise: str | None = None) -> str:
 
 def activity_totals(activity: str | None = None, period: str | None = None) -> str:
     return workout_chat.activity_totals(activity, period)
+
+
+def start_audio_job(song: str | None = None) -> str:
+    return audio_jobs.start(song)
+
+
+def audio_job_status(song: str | None = None) -> str:
+    return audio_jobs.status(song)
+
+
+def cancel_audio_job(song: str | None = None) -> str:
+    return audio_jobs.cancel(song)
 
 
 def show_status(title: str | None = None) -> str:
@@ -1024,6 +1036,51 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "start_audio_job",
+            "description": (
+                "Split a song into stems, or make MIDI from it, on the homelab, e.g. 'split Dreams into "
+                "stems' or 'MIDI of the bass take'. The song comes from the storage share's audio inbox. Call "
+                "it when they ask, even if you don't know the file name; it will say what's there."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"song": {"type": "string", "description": "The song as the user named it. Omit if they didn't name one; don't guess."}},
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "audio_job_status",
+            "description": (
+                "Progress and results of stem split and MIDI jobs, and which songs are in the audio inbox, "
+                "e.g. 'is my split done?' or 'what's in the audio inbox?'. Answer only from what is returned."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"song": {"type": "string", "description": "One song, or omit for all"}},
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "cancel_audio_job",
+            "description": (
+                "Cancel a queued or running stem split or MIDI job. Only when the user asks to cancel it."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"song": {"type": "string", "description": "Which song's job, if the user says"}},
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "show_status",
             "description": (
                 "The user's TV and movie list: what they're watching, where they are in it, what's coming "
@@ -1684,6 +1741,9 @@ TOOL_HANDLERS = {
     "daily_numbers": daily_numbers,
     "lift_history": lift_history,
     "activity_totals": activity_totals,
+    "start_audio_job": start_audio_job,
+    "audio_job_status": audio_job_status,
+    "cancel_audio_job": cancel_audio_job,
     "show_status": show_status,
     "update_show": update_show,
     "add_show": add_show,
@@ -1744,6 +1804,8 @@ TOOL_GROUPS: dict[str, list[str]] = {
     "nutrition": ["daily_numbers"],
     "workouts": ["lift_history", "activity_totals"],
     "shows": ["show_status", "update_show"],
+    "audio_jobs": ["start_audio_job", "audio_job_status"],
+    "audio_cancel": ["cancel_audio_job"],
     "show_add": ["add_show"],
     "todo": ["add_todo_item", "list_todo_items", "complete_todo_item"],
     "scratch_notes": ["add_scratch_note", "search_scratch_notes", "list_recent_scratch_notes", "save_scratch_note_to_vault"],
@@ -1797,6 +1859,14 @@ GROUP_KEYWORDS: dict[str, list[str]] = {
 }
 
 
+def with_audio_tools(chosen: list[dict], latest: str) -> list[dict]:
+    """`chosen` plus the audio job tools (and cancel, if that's what is asked)."""
+    wanted = {t["function"]["name"] for t in chosen} | set(TOOL_GROUPS["audio_jobs"])
+    if re.search(r"\b(cancel|stop|abort|kill)\b", latest.lower()):
+        wanted |= set(TOOL_GROUPS["audio_cancel"])
+    return [t for t in TOOLS if t["function"]["name"] in wanted]
+
+
 def select_tools(recent_texts: list[str], has_attachments: bool) -> list[dict]:
     """Picks the subset of TOOLS whose group matches recent conversation
     text, instead of always sending the full catalog. `recent_texts` is
@@ -1809,6 +1879,11 @@ def select_tools(recent_texts: list[str], has_attachments: bool) -> list[dict]:
     matched_groups = {group for group, keywords in GROUP_KEYWORDS.items() if any(kw in haystack for kw in keywords)}
     if has_attachments:
         matched_groups.add("attachments")
+    # Words like "split" and "song" are too common to go on alone.
+    if re.search(r"\bstems?\b|\bmidi\b|audio (job|inbox)|audioforge|demucs", haystack):
+        matched_groups.add("audio_jobs")
+        if re.search(r"\b(cancel|stop|abort|kill)\b", haystack):
+            matched_groups.add("audio_cancel")
     # Chores are named by the user, so their own words are keywords too.
     if "chores" not in matched_groups:
         try:
