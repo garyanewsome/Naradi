@@ -98,6 +98,8 @@ PLANNER_TEST_DB_URL=postgresql://localhost:5432/planner_test .venv/bin/python -m
 
 **Audio jobs by chat:** "split Dreams into stems", "MIDI of the bass take", "is my split done?", "cancel it". Songs come from `audio-inbox` on the storage share; the audioforge job server does the work. Code picks the file and the kind of job from your words. Setup: [docs/audio-jobs.md](docs/audio-jobs.md).
 
+**Personality:** an optional composed, dry-witted voice for chat, switched on in Settings (`GET`/`PUT /persona`, off by default). It's added to the system prompt, so recaps and records are unaffected; the save guard's second try runs without it. Wording: `app/persona.py`.
+
 **Save guard:** when a message could be asking for a save, chat holds the reply until it can compare it with the tools that ran. A reply claiming a save when none happened is retried once with a short, fresh context; if that doesn't save either, the answer is **Nothing was saved**. It can't tell that only part of a request was saved. Those replies appear all at once instead of streaming.
 
 **Entertainment by chat:** "I'm on episode 4", "I finished Dark Matter", "add Severance to my list", "Sam recommended Severance", "what was I watching?". Code picks the title and saves the change; without a title it uses the one show being watched, and asks if there are several. An episode number is saved as watched through that episode, "another episode" adds one, finishing a season marks the show waiting for the next, and numbers you did not say are ignored. Adding is only offered when the message asks to add.

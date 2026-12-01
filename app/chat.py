@@ -7,7 +7,7 @@ import re
 import httpx
 
 from app.config import CHAT_MODEL, CODEBASE_SEARCHER_URL, IRIS_URL, OLLAMA_HOST, OLLAMA_NUM_CTX, SYSTEM_PROMPT
-from app import audio_jobs, daily_chat, habit_chat, save_guard, show_chat, workout_chat
+from app import audio_jobs, daily_chat, habit_chat, persona, save_guard, show_chat, workout_chat
 from app.tools import TOOL_HANDLERS, select_tools, with_audio_tools
 
 MAX_TOOL_ITERATIONS = 5
@@ -228,7 +228,7 @@ async def run_chat_stream(
     latest = typed[-1] if typed else ""
     offered = {t["function"]["name"] for t in active_tools}
     if not save_guard.should_check(latest, offered):
-        events = _run_turn(messages, model, think, active_tools, conversation_id, set())
+        events = _run_turn(persona.apply(messages), model, think, active_tools, conversation_id, set())
         if "audio_job_status" not in offered:
             async for event in events:
                 yield event
@@ -246,7 +246,7 @@ async def run_chat_stream(
     # The reply is held back until what it claims can be compared with what ran.
     wrote: set[str] = set()
     reply = ""
-    async for kind, value in _held(_run_turn(list(messages), model, think, active_tools, conversation_id, wrote)):
+    async for kind, value in _held(_run_turn(list(persona.apply(messages)), model, think, active_tools, conversation_id, wrote)):
         if kind == "content":
             reply += value
         else:
@@ -263,6 +263,7 @@ async def run_chat_stream(
     offered = {t["function"]["name"] for t in tools}
     habit_chat.saved.set(set())
     reply = ""
+    # Without the personality: the second try is only about getting it saved.
     retry = _run_turn(save_guard.fresh_context(messages), model, think, tools, conversation_id, wrote)
     async for kind, value in _held(retry):
         if kind == "content":

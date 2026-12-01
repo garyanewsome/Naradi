@@ -505,6 +505,9 @@ export const unlogChore = (id, date) => choreRequest(`/chores/${id}/log/${date}`
 
 // ---- Menu order -----------------------------------------------------------
 
+export const getPersona = async () => (await workoutRequest('/persona')).enabled;
+export const setPersona = (enabled) =>
+  workoutRequest('/persona', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }) });
 export const getNavOrder = async () => (await workoutRequest('/nav-order')).order;
 export const saveNavOrder = (order) =>
   workoutRequest('/nav-order', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order }) });

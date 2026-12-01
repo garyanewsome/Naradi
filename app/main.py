@@ -29,7 +29,7 @@ from app.db import (
     rename_conversation,
     update_message_content,
 )
-from app import activities, chores, connector, daily_import, daily_log, entertainment, habit_amounts, nav_order, planner_db, recap, trends, workout_charts, workout_import, workouts
+from app import activities, chores, connector, daily_import, daily_log, entertainment, habit_amounts, nav_order, persona, planner_db, recap, trends, workout_charts, workout_import, workouts
 
 logger = logging.getLogger("naradi")
 
@@ -46,6 +46,7 @@ app.include_router(habit_amounts.router)
 app.include_router(trends.router)
 app.include_router(recap.router)
 app.include_router(nav_order.router)
+app.include_router(persona.router)
 app.include_router(workout_charts.router)
 init_db()
 
