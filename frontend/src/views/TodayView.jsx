@@ -154,9 +154,6 @@ function Card({ title, color, count, onOpen, desktop, collapsible, children }) {
         border: '1px solid var(--border)',
         borderRadius: 14,
         padding: desktop ? `18px 18px ${open ? 8 : 18}px` : `14px 14px ${open ? 6 : 14}px`,
-        // Keep a card whole inside its column and space the stack.
-        breakInside: desktop ? 'avoid' : undefined,
-        marginBottom: desktop && !collapsible ? 18 : undefined,
         // Desktop: a neon rule along the top edge in the section's own color.
         boxShadow: desktop ? `inset 0 2px 0 0 ${color}, 0 0 24px -12px ${color}` : undefined,
       }}
@@ -677,7 +674,7 @@ export default function TodayView({ onOpenDrawer, onNavigate, active }) {
       </TopBar>
 
       <div style={{ flex: 1, overflowY: 'auto', padding: `${pad}px ${pad}px calc(${pad}px + env(safe-area-inset-bottom))` }}>
-        <div style={{ maxWidth: isMobile ? 720 : 1240, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: isMobile ? 14 : 18 }}>
+        <div className="today-container" style={{ maxWidth: isMobile ? 720 : 1240, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: isMobile ? 14 : 18 }}>
           <AlertsBanner alerts={alerts} onOpen={() => onNavigate('system')} />
 
           {isMobile ? (
@@ -708,16 +705,9 @@ export default function TodayView({ onOpenDrawer, onNavigate, active }) {
           </Card>
           )}
 
-          {/* On a wide screen the sections sit side by side as CSS columns
-              (cards stack under each other without leaving holes when one
-              is taller than its neighbour); on a phone they stack. */}
-          <div
-            style={
-              isMobile
-                ? { display: 'flex', flexDirection: 'column', gap: 14 }
-                : { columnWidth: 300, columnGap: 18 }
-            }
-          >
+          {/* On a wide screen each section keeps its own column (.today-columns
+              in theme.css), however long one gets; on a phone they stack. */}
+          <div className={isMobile ? undefined : 'today-columns'} style={isMobile ? { display: 'flex', flexDirection: 'column', gap: 14 } : undefined}>
           <Card desktop={!isMobile} title="Todo" color={TODO_COLOR} count={todoItems ? todoItems.length : null} onOpen={() => onNavigate('todo')}>
             {!todoItems ? (
               <Empty>Loading…</Empty>

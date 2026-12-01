@@ -843,6 +843,8 @@ export default function ChatView({ onOpenDrawer }) {
               border: 'none',
               borderRadius: 10,
               padding: '0 20px',
+              // Match the text box, whatever height the device draws it.
+              alignSelf: 'stretch',
               fontSize: 14.5,
               boxShadow: generating ? '0 0 14px rgba(255,77,77,0.5)' : '0 0 14px var(--accent-glow)',
             }}

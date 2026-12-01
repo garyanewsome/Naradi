@@ -214,3 +214,24 @@ a { color: inherit; }
   color: #ff6b6b !important;
   background: rgba(255, 107, 107, 0.12) !important;
 }
+
+/* Today on a wide screen. Not CSS columns: those balance by height, so a long
+   Todo list pushed Habits under The Board. */
+.today-container {
+  container-type: inline-size;
+}
+
+.today-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: 18px;
+}
+
+/* Room for two columns only: Todo on the left, the rest stacked beside it. */
+@container (min-width: 618px) and (max-width: 935px) {
+  .today-columns > :first-child {
+    grid-row: span 2;
+  }
+}
