@@ -1,11 +1,81 @@
 <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-  <circle cx="50" cy="50" r="48" fill="#08090b" stroke="#2ee6ff" stroke-width="3"/>
-  <path d="M50,14 C34,14 24,27 24,44 C24,62 34,76 50,88 C66,76 76,62 76,44 C76,27 66,14 50,14 Z" fill="#b7b9c2"/>
-  <path d="M50,14 C34,14 24,27 24,44 C24,62 34,76 50,88 C66,76 76,62 76,44 C76,27 66,14 50,14 Z" fill="none" stroke="#8d8f99" stroke-width="1"/>
-  <ellipse cx="36.5" cy="45" rx="13" ry="8.5" transform="rotate(-16 36.5 45)" fill="#08090b"/>
-  <ellipse cx="63.5" cy="45" rx="13" ry="8.5" transform="rotate(16 63.5 45)" fill="#08090b"/>
-  <ellipse cx="33" cy="42" rx="3.2" ry="2" transform="rotate(-16 33 42)" fill="#2ee6ff" opacity="0.55"/>
-  <ellipse cx="67" cy="42" rx="3.2" ry="2" transform="rotate(16 67 42)" fill="#2ee6ff" opacity="0.55"/>
-  <path d="M47,63 Q50,66 53,63" stroke="#5a5c66" stroke-width="1.4" fill="none" stroke-linecap="round"/>
-  <path d="M48,58 L48,60 M52,58 L52,60" stroke="#5a5c66" stroke-width="1.2" stroke-linecap="round"/>
+  <defs>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2ee6ff"/>
+      <stop offset="1" stop-color="#b86bff"/>
+    </linearGradient>
+    <linearGradient id="holo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7ff6ff" stop-opacity="0.9"/>
+      <stop offset="0.55" stop-color="#2ee6ff" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#b86bff" stop-opacity="0.35"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2ee6ff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#2ee6ff" stop-opacity="0.35"/>
+    </linearGradient>
+    <radialGradient id="lens" cx="0.4" cy="0.4" r="0.7">
+      <stop offset="0" stop-color="#ffd6ff"/>
+      <stop offset="0.45" stop-color="#ff5ad8"/>
+      <stop offset="1" stop-color="#6b1d9a"/>
+    </radialGradient>
+    <clipPath id="head">
+      <path d="M50,12 C35,12 26,24 26,40 C26,56 34,66 41,73 Q50,81 59,73 C66,66 74,56 74,40 C74,24 65,12 50,12 Z"/>
+    </clipPath>
+    <clipPath id="badge"><circle cx="50" cy="50" r="46.5"/></clipPath>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="1.3" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <circle cx="50" cy="50" r="48" fill="#05080d"/>
+  <g clip-path="url(#badge)">
+    <!-- projection cone from the emitter -->
+    <path d="M38,86 L62,86 L78,40 L22,40 Z" fill="url(#beam)"/>
+  </g>
+
+  <!-- hologram head -->
+  <path d="M50,12 C35,12 26,24 26,40 C26,56 34,66 41,73 Q50,81 59,73 C66,66 74,56 74,40 C74,24 65,12 50,12 Z" fill="url(#holo)"/>
+  <g clip-path="url(#head)" stroke="#aaf8ff" fill="none">
+    <!-- scanlines -->
+    <g stroke-width="0.5" opacity="0.4">
+      <path d="M20,16H80M20,21H80M20,26H80M20,31H80M20,36H80M20,41H80M20,46H80M20,51H80M20,56H80M20,61H80M20,66H80M20,71H80M20,76H80"/>
+    </g>
+    <!-- wireframe contour -->
+    <g stroke-width="0.6" opacity="0.55">
+      <path d="M50,12 C44,30 44,60 50,79"/>
+      <path d="M50,12 C56,30 56,60 50,79"/>
+      <path d="M33,22 Q50,30 67,22"/>
+    </g>
+    <!-- robotic panel seams and circuit trace -->
+    <g stroke-width="0.9" stroke="#2ee6ff" opacity="0.9">
+      <path d="M50,12 V24 H44 V29"/>
+      <path d="M31,33 L36,30 M69,33 L64,30"/>
+      <path d="M43,66 H57 M45,70 H55 M47,74 H53"/>
+      <path d="M38,62 L34,57 M62,62 L66,57"/>
+    </g>
+  </g>
+  <path d="M50,12 C35,12 26,24 26,40 C26,56 34,66 41,73 Q50,81 59,73 C66,66 74,56 74,40 C74,24 65,12 50,12 Z" fill="none" stroke="#7ff6ff" stroke-width="1.6" filter="url(#glow)"/>
+
+  <!-- lens eyes -->
+  <g filter="url(#glow)">
+    <ellipse cx="38" cy="42" rx="11.5" ry="7.5" transform="rotate(-16 38 42)" fill="#05080d" stroke="#2ee6ff" stroke-width="1.2"/>
+    <ellipse cx="62" cy="42" rx="11.5" ry="7.5" transform="rotate(16 62 42)" fill="#05080d" stroke="#2ee6ff" stroke-width="1.2"/>
+  </g>
+  <g transform="rotate(-16 38 42)">
+    <ellipse cx="38" cy="42" rx="7" ry="4.6" fill="none" stroke="#2ee6ff" stroke-width="0.6" opacity="0.8"/>
+    <circle cx="38" cy="42" r="3.4" fill="url(#lens)"/>
+    <circle cx="36.8" cy="40.8" r="0.9" fill="#fff" opacity="0.9"/>
+  </g>
+  <g transform="rotate(16 62 42)">
+    <ellipse cx="62" cy="42" rx="7" ry="4.6" fill="none" stroke="#2ee6ff" stroke-width="0.6" opacity="0.8"/>
+    <circle cx="62" cy="42" r="3.4" fill="url(#lens)"/>
+    <circle cx="60.8" cy="40.8" r="0.9" fill="#fff" opacity="0.9"/>
+  </g>
+
+  <!-- emitter base -->
+  <ellipse cx="50" cy="86" rx="15" ry="3.2" fill="#0b1a24" stroke="#2ee6ff" stroke-width="1" filter="url(#glow)"/>
+  <ellipse cx="50" cy="86" rx="8" ry="1.5" fill="#2ee6ff" opacity="0.6"/>
+
+  <circle cx="50" cy="50" r="48" fill="none" stroke="url(#ring)" stroke-width="3"/>
 </svg>
