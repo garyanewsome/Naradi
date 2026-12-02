@@ -283,6 +283,14 @@ export default function ChatView({ onOpenDrawer }) {
         const data = await getConversation(conversationId);
         if (data) setMessages(data.messages.map((m) => ({ ...m, pending: false })));
       }
+      // The model can finish with no text at all (it isn't saved, so the
+      // reload above would otherwise just make the waiting bubble vanish).
+      if (!fullText.trim()) {
+        setMessages((prev) => [
+          ...prev,
+          { role: 'assistant', content: '*(The model sent no reply. Send again, or pick a different model.)*', pending: false },
+        ]);
+      }
     } catch (err) {
       if (err.name === 'AbortError') {
         const suffix = timedOut ? '\n\n*(connection stalled — try again)*' : '\n\n*(stopped)*';

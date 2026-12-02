@@ -345,6 +345,8 @@ def _stream_and_persist(conversation_id: str, history: list[dict], model: str | 
             # a stopped-partway reply is still worth keeping in history.
             if accumulated:
                 add_message(conversation_id, "assistant", accumulated)
+            else:
+                logger.warning("Chat turn in %s (model %s) ended with no reply text", conversation_id, model)
 
     return StreamingResponse(event_stream(), media_type="application/x-ndjson")
 
