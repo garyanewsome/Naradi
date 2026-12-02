@@ -200,4 +200,4 @@ Verified live: simulated a completely hung backend (a fake server that never res
 
 ## Not yet decided / open
 
-- No HTTPS — login password and session cookie travel as plaintext HTTP, both on the LAN and over Tailscale's own encrypted tunnel (which wraps the plaintext HTTP but doesn't change what Naradi itself speaks). Acceptable given Tailscale's tunnel is itself encrypted end-to-end, but worth revisiting if that assumption ever changes
+- HTTPS only over Tailscale — `sudo tailscale serve --bg --https=443 http://localhost:30080` on the homelab serves Naradi at `https://homelab.<tailnet>.ts.net` (tailnet only; `tailscale serve reset` undoes it), which is what lets browsers use the microphone in the page. The NodePort and `naradi.home.local` are still plain HTTP (login password and session cookie in plaintext on the LAN; over Tailscale they ride its encrypted tunnel), and the mic there falls back to the phone's own recorder. A device that can't open the https name usually needs "Use Tailscale DNS settings" on in its Tailscale app. The session cookie still has no `Secure` flag so the HTTP addresses keep working

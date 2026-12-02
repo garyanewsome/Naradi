@@ -103,6 +103,7 @@ export default function ChatView({ onOpenDrawer }) {
   const [attachments, setAttachments] = useState([]); // pending, not-yet-sent: [{path, mime_type, filename}]
   const [uploading, setUploading] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
   const captureInputRef = useRef(null);
   const isMobile = useIsMobile();
 
@@ -322,6 +323,14 @@ export default function ChatView({ onOpenDrawer }) {
   function removeAttachment(path) {
     setAttachments((prev) => prev.filter((a) => a.path !== path));
   }
+
+  // Tick the "Recording 0:07" read-out while the microphone is live.
+  useEffect(() => {
+    if (!recording) return undefined;
+    setRecordSeconds(0);
+    const timer = setInterval(() => setRecordSeconds((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, [recording]);
 
   async function startRecording() {
     // Browsers only hand out the microphone on secure pages (https, or
@@ -616,11 +625,23 @@ export default function ChatView({ onOpenDrawer }) {
 
         <div
           style={{
-            padding: `${attachments.length ? 12 : 0}px ${isMobile ? 12 : 20}px 0`,
-            borderTop: attachments.length ? '1px solid var(--border)' : 'none',
+            padding: `${attachments.length || recording || uploading ? 12 : 0}px ${isMobile ? 12 : 20}px 0`,
+            borderTop: attachments.length || recording || uploading ? '1px solid var(--border)' : 'none',
             background: 'var(--panel)',
           }}
         >
+          {(recording || uploading) && (
+            <div
+              role="status"
+              aria-live="polite"
+              style={{ display: 'flex', alignItems: 'center', gap: 8, paddingBottom: 12, fontSize: 13.5, color: recording ? '#ff7b7b' : 'var(--text-dim)' }}
+            >
+              <span className={recording ? 'status-dot' : 'status-spinner'} aria-hidden="true" />
+              {recording
+                ? `Recording ${Math.floor(recordSeconds / 60)}:${String(recordSeconds % 60).padStart(2, '0')} — tap the mic to stop`
+                : 'Uploading and transcribing — you can send once it appears here'}
+            </div>
+          )}
           {attachments.length > 0 && (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingBottom: 12 }}>
               {attachments.map((a) =>
