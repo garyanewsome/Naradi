@@ -83,6 +83,7 @@ function findIssues(data) {
       if (s.state !== 'active') issues.push({ level: 'bad', text: `Service ${s.name} is ${s.state}` });
     }
     for (const c of docker?.containers || []) {
+      if (c.state === 'created') continue; // made on purpose, never meant to run
       if (c.state !== 'running') issues.push({ level: 'bad', text: `Container ${c.name} is ${c.state}` });
       else if (c.unhealthy) issues.push({ level: 'bad', text: `Container ${c.name} is unhealthy` });
     }
@@ -352,7 +353,9 @@ function ContainersCard({ agent, desktop }) {
   }
 
   const containers = docker?.containers || [];
-  const dockerBad = (c) => c.state !== 'running' || c.unhealthy;
+  // A container that was only created (never started) is a setup leftover, such
+  // as the one that fills Wolf's nvidia-driver volume, not a failure.
+  const dockerBad = (c) => (c.state !== 'running' && c.state !== 'created') || c.unhealthy;
   const dockerShown = expanded ? containers : containers.filter(dockerBad);
 
   const pods = k3s?.pods || [];
