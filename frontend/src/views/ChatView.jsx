@@ -470,7 +470,10 @@ export default function ChatView({ onOpenDrawer }) {
           <select
             value={model}
             onChange={(e) => setModel(e.target.value)}
-            style={{ background: 'var(--panel)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, padding: '5px 10px', fontSize: 13 }}
+            // A select is as wide as its longest option unless told it may
+            // shrink; long model names pushed the conversations button off
+            // the phone's right edge.
+            style={{ background: 'var(--panel)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, padding: '5px 10px', fontSize: 13, minWidth: 0, flexShrink: 1, textOverflow: 'ellipsis' }}
           >
             {models.map((m) => (
               <option key={m} value={m}>{m}</option>
