@@ -332,6 +332,9 @@ export default function ChatView({ onOpenDrawer }) {
     setAttachments((prev) => prev.filter((a) => a.path !== path));
   }
 
+  // A recording is only attached, not sent: say so while it waits for Send.
+  const audioReady = !recording && !uploading && !generating && attachments.some((a) => a.kind === 'audio');
+
   // Tick the "Recording 0:07" read-out while the microphone is live.
   useEffect(() => {
     if (!recording) return undefined;
@@ -641,16 +644,18 @@ export default function ChatView({ onOpenDrawer }) {
             background: 'var(--panel)',
           }}
         >
-          {(recording || uploading) && (
+          {(recording || uploading || audioReady) && (
             <div
               role="status"
               aria-live="polite"
-              style={{ display: 'flex', alignItems: 'center', gap: 8, paddingBottom: 12, fontSize: 13.5, color: recording ? '#ff7b7b' : 'var(--text-dim)' }}
+              style={{ display: 'flex', alignItems: 'center', gap: 8, paddingBottom: 12, fontSize: 13.5, color: recording ? '#ff7b7b' : audioReady && !uploading ? 'var(--accent)' : 'var(--text-dim)' }}
             >
-              <span className={recording ? 'status-dot' : 'status-spinner'} aria-hidden="true" />
+              <span className={recording ? 'status-dot' : uploading ? 'status-spinner' : 'status-ready'} aria-hidden="true" />
               {recording
                 ? `Recording ${Math.floor(recordSeconds / 60)}:${String(recordSeconds % 60).padStart(2, '0')} — tap the mic to stop`
-                : 'Uploading and transcribing — you can send once it appears here'}
+                : uploading
+                  ? 'Uploading and transcribing — you can send once it appears here'
+                  : 'Audio attached — press Send (add a typed line first if you like)'}
             </div>
           )}
           {attachments.length > 0 && (
