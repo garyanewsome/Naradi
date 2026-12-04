@@ -245,12 +245,14 @@ export async function listTodoItems(listId) {
   return data.items;
 }
 
-export async function createTodoItem(listId, text) {
+// fields: text, plus optional due_date / recurrence_days / recurrence_weekdays.
+export async function createTodoItem(listId, fields) {
   const res = await apiFetch(`/todo-lists/${listId}/items`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify(fields),
   });
+  if (!res.ok) throw new Error(`Add failed (${res.status})`);
   return res.json();
 }
 

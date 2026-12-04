@@ -150,6 +150,7 @@ class TodoListUpdateRequest(BaseModel):
 
 class TodoItemRequest(BaseModel):
     text: str
+    due_date: str | None = None
     recurrence_days: int | None = None
     recurrence_weekdays: str | None = None
 
@@ -559,7 +560,11 @@ def get_todo_items(list_id: int):
 @app.post("/todo-lists/{list_id}/items")
 def post_todo_item(list_id: int, request: TodoItemRequest):
     return planner_db.create_todo_item(
-        list_id, request.text, recurrence_days=request.recurrence_days, recurrence_weekdays=request.recurrence_weekdays
+        list_id,
+        request.text,
+        due_date=request.due_date,
+        recurrence_days=request.recurrence_days,
+        recurrence_weekdays=request.recurrence_weekdays,
     )
 
 
