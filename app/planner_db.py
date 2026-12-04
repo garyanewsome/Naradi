@@ -945,15 +945,16 @@ def create_todo_item(
     text: str,
     recurrence_days: int | None = None,
     recurrence_weekdays: str | None = None,
+    due_date: str | None = None,
 ) -> dict:
     with _connect() as conn:
         row = conn.execute(
             """
-            INSERT INTO todo_items (list_id, text, position, recurrence_days, recurrence_weekdays)
-            VALUES (%s, %s, COALESCE((SELECT MAX(position) + 1 FROM todo_items WHERE list_id = %s), 0), %s, %s)
+            INSERT INTO todo_items (list_id, text, position, due_date, recurrence_days, recurrence_weekdays)
+            VALUES (%s, %s, COALESCE((SELECT MAX(position) + 1 FROM todo_items WHERE list_id = %s), 0), %s, %s, %s)
             RETURNING id, list_id, text, done, due_date, position, recurrence_days, recurrence_weekdays, created_at
             """,
-            (list_id, text, list_id, recurrence_days, recurrence_weekdays),
+            (list_id, text, list_id, due_date or None, recurrence_days, recurrence_weekdays),
         ).fetchone()
     return dict(row)
 
