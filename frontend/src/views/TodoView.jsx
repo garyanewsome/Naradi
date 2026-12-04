@@ -1037,7 +1037,7 @@ function TodoItemRow({ item, listName, otherLists, onMove, onSkip, onToggle, onU
       <div
         style={
           isMobile
-            ? { flex: '0 0 100%', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginLeft: 34 }
+            ? { flex: '0 0 calc(100% - 34px)', minWidth: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginLeft: 34 }
             : { display: 'contents' }
         }
       >
@@ -1107,6 +1107,9 @@ function TodoItemRow({ item, listName, otherLists, onMove, onSkip, onToggle, onU
           <RepeatIcon />
         </button>
       )}
+      {/* The action icons stay together: on a narrow phone they move to
+          their own line as a group rather than clipping or splitting up. */}
+      <div style={isMobile ? { display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' } : { display: 'contents' }}>
       {formatRecurrence(item) && (
         <button
           className="icon-btn"
@@ -1167,6 +1170,7 @@ function TodoItemRow({ item, listName, otherLists, onMove, onSkip, onToggle, onU
           <path d="M2.5 3.5H11.5M5.5 3.5V2.2C5.5 1.9 5.7 1.7 6 1.7H8C8.3 1.7 8.5 1.9 8.5 2.2V3.5M5.8 6V10M8.2 6V10M3.3 3.5L3.8 11.3C3.8 11.7 4.2 12 4.6 12H9.4C9.8 12 10.2 11.7 10.2 11.3L10.7 3.5" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
+      </div>
       </div>
     </div>
   );
