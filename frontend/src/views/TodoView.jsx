@@ -340,6 +340,185 @@ function RecurrencePopover({ item, onApply, onClear, onClose }) {
   );
 }
 
+// Everything an item can be given, set once while creating it. The date and
+// repeat pickers are the same ones an existing row opens.
+function AddItemModal({ lists, initialListId, onAdd, onClose }) {
+  const [text, setText] = useState('');
+  const [listId, setListId] = useState(initialListId);
+  const [dueDate, setDueDate] = useState('');
+  const [recurrence, setRecurrence] = useState({}); // recurrence_days or recurrence_weekdays
+  const [picking, setPicking] = useState(null); // 'date' | 'repeat'
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const isMobile = useIsMobile();
+  const repeats = formatRecurrence(recurrence);
+  const canAdd = Boolean(text.trim()) && !busy;
+
+  // Escape backs out one level: an open picker first, then the modal.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      if (picking) setPicking(null);
+      else onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [picking, onClose]);
+
+  async function submit(e) {
+    e.preventDefault();
+    if (!canAdd) return;
+    setBusy(true);
+    setError('');
+    try {
+      await onAdd(listId, { text: text.trim(), due_date: dueDate || null, ...recurrence });
+      onClose();
+    } catch {
+      setError('Couldn’t add that. Try again.');
+      setBusy(false);
+    }
+  }
+
+  const field = { background: 'var(--panel-2)', border: '1px solid var(--border-strong)', color: 'var(--text)', borderRadius: 8, padding: '10px 12px', fontSize: 16, fontFamily: 'inherit', minWidth: 0 };
+  const choice = (set) => ({ ...field, flex: 1, textAlign: 'left', fontSize: 15, color: set ? 'var(--text)' : 'var(--text-dim)' });
+  const label = { width: 56, flexShrink: 0, fontSize: 14, color: 'var(--text-dim)' };
+  const row = { display: 'flex', alignItems: 'center', gap: 8 };
+  const clear = { width: 34, height: 34, flexShrink: 0, borderRadius: 8, background: 'transparent', border: 'none', color: 'var(--text-dim)', fontSize: 20, padding: 0, lineHeight: 1 };
+
+  return (
+    <>
+      <div
+        onClick={onClose}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'rgba(0,0,0,0.6)',
+          display: 'flex',
+          // Near the top on a phone, so the on-screen keyboard doesn't cover it.
+          alignItems: isMobile ? 'flex-start' : 'center',
+          justifyContent: 'center',
+          padding: 14,
+          paddingTop: 'calc(14px + env(safe-area-inset-top))',
+          zIndex: 50,
+        }}
+      >
+        <form
+          role="dialog"
+          aria-modal="true"
+          aria-label="New item"
+          onClick={(e) => e.stopPropagation()}
+          onSubmit={submit}
+          style={{
+            width: 400,
+            maxWidth: '100%',
+            maxHeight: '100%',
+            overflowY: 'auto',
+            background: 'var(--bg)',
+            border: '1px solid var(--accent)',
+            boxShadow: '0 0 20px var(--accent-glow)',
+            borderRadius: 12,
+            padding: 18,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+          }}
+        >
+          <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--text)' }}>New item</div>
+          <input
+            autoFocus
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="What needs doing?"
+            aria-label="Item"
+            style={field}
+          />
+
+          <div style={row}>
+            <span style={label}>Due</span>
+            <button type="button" onClick={() => setPicking('date')} style={choice(dueDate)}>
+              {dueDate ? formatDue(dueDate) : 'No date'}
+            </button>
+            {dueDate && (
+              <button type="button" className="icon-btn" onClick={() => setDueDate('')} aria-label="Clear due date" style={clear}>
+                ×
+              </button>
+            )}
+          </div>
+
+          <div style={row}>
+            <span style={label}>Repeat</span>
+            <button type="button" onClick={() => setPicking('repeat')} style={choice(repeats)}>
+              {repeats || 'Doesn’t repeat'}
+            </button>
+            {repeats && (
+              <button type="button" className="icon-btn" onClick={() => setRecurrence({})} aria-label="Stop repeating" style={clear}>
+                ×
+              </button>
+            )}
+          </div>
+
+          <label style={row}>
+            <span style={label}>List</span>
+            <select value={listId} onChange={(e) => setListId(Number(e.target.value))} style={{ ...field, flex: 1, fontSize: 15 }}>
+              {lists.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>}
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+            <button type="button" onClick={onClose} style={{ background: 'transparent', border: '1px solid var(--border-strong)', color: 'var(--text-dim)', borderRadius: 8, padding: '9px 16px', fontSize: 14 }}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!canAdd}
+              style={{ background: 'var(--accent)', color: 'var(--accent-text)', border: 'none', borderRadius: 8, padding: '9px 22px', fontSize: 14, fontWeight: 600, opacity: canAdd ? 1 : 0.5 }}
+            >
+              Add
+            </button>
+          </div>
+        </form>
+      </div>
+
+      {/* Siblings of the overlay, not children, so a tap on a picker's own
+          backdrop closes just the picker. */}
+      {picking === 'date' && (
+        <DatePickerPopover
+          value={dueDate}
+          onPick={(iso) => {
+            setDueDate(iso);
+            setPicking(null);
+          }}
+          onClear={() => {
+            setDueDate('');
+            setPicking(null);
+          }}
+          onClose={() => setPicking(null)}
+        />
+      )}
+      {picking === 'repeat' && (
+        <RecurrencePopover
+          item={recurrence}
+          onApply={(updates) => {
+            setRecurrence(updates);
+            setPicking(null);
+          }}
+          onClear={() => {
+            setRecurrence({});
+            setPicking(null);
+          }}
+          onClose={() => setPicking(null)}
+        />
+      )}
+    </>
+  );
+}
+
 function ConfirmDeleteList({ list, onCancel, onConfirm }) {
   return (
     <div
@@ -999,7 +1178,7 @@ export default function TodoView({ onOpenDrawer, onAttentionChange }) {
   const [lists, setLists] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [items, setItems] = useState([]);
-  const [newItemText, setNewItemText] = useState('');
+  const [addingItem, setAddingItem] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [hideDone, setHideDone] = useState(true);
   const [dragOverItemId, setDragOverItemId] = useState(null);
@@ -1095,19 +1274,15 @@ export default function TodoView({ onOpenDrawer, onAttentionChange }) {
     await deleteTodoList(listId);
   }
 
-  async function handleAddItem(e) {
-    e.preventDefault();
-    const text = newItemText.trim();
-    if (!text || activeId == null) return;
-    setNewItemText('');
-    const tempId = `temp-${Date.now()}`;
-    // Append after the other open items, before any done ones — matches
-    // the server's own ORDER BY (done, created_at), so this doesn't
-    // silently reshuffle on the next refresh.
-    setItems((prev) => [...prev.filter((i) => !i.done), { id: tempId, text, done: false }, ...prev.filter((i) => i.done)]);
-    const real = await createTodoItem(activeId, text);
-    setItems((prev) => prev.map((i) => (i.id === tempId ? real : i)));
-    setLists((prev) => prev.map((l) => (l.id === activeId ? { ...l, open_count: (l.open_count || 0) + 1 } : l)));
+  async function handleAddItem(listId, fields) {
+    const item = await createTodoItem(listId, fields);
+    // Append after the other open items, before any done ones — matches the
+    // server's own ORDER BY (done, position). Added to some other list, it
+    // only shows up in that list's counts.
+    if (activeIdRef.current === listId) {
+      setItems((prev) => [...prev.filter((i) => !i.done), item, ...prev.filter((i) => i.done)]);
+    }
+    refreshLists();
   }
 
   async function handleToggle(itemId, done) {
@@ -1362,20 +1537,13 @@ export default function TodoView({ onOpenDrawer, onAttentionChange }) {
           </div>
         ) : (
           <div style={{ flex: 1, minHeight: 0, padding: isMobile ? 14 : 24, display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto' }}>
-            <form onSubmit={handleAddItem} style={{ display: 'flex', gap: 8 }}>
-              <input
-                value={newItemText}
-                onChange={(e) => setNewItemText(e.target.value)}
-                placeholder="Add an item..."
-                style={{ flex: 1, minWidth: 0, background: 'var(--panel-2)', border: '1px solid var(--border-strong)', color: 'var(--text)', borderRadius: 12, padding: '14px 16px', fontSize: 16 }}
-              />
-              <button
-                type="submit"
-                style={{ background: 'var(--accent)', color: 'var(--accent-text)', border: 'none', borderRadius: 12, padding: '0 24px', fontSize: 16, fontWeight: 600, boxShadow: '0 0 14px var(--accent-glow)' }}
-              >
-                Add
-              </button>
-            </form>
+            <button
+              type="button"
+              onClick={() => setAddingItem(true)}
+              style={{ flexShrink: 0, background: 'var(--accent)', color: 'var(--accent-text)', border: 'none', borderRadius: 12, padding: '14px 16px', fontSize: 16, fontWeight: 600, boxShadow: '0 0 14px var(--accent-glow)' }}
+            >
+              + Add item
+            </button>
 
             {items.some((i) => i.done) && (
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, color: 'var(--text-dim)', alignSelf: 'flex-start' }}>
@@ -1414,6 +1582,15 @@ export default function TodoView({ onOpenDrawer, onAttentionChange }) {
           </div>
         )}
       </div>
+
+      {addingItem && activeList && (
+        <AddItemModal
+          lists={lists}
+          initialListId={activeList.id}
+          onAdd={handleAddItem}
+          onClose={() => setAddingItem(false)}
+        />
+      )}
 
       <ListPicker
         agendaCounts={agendaCounts}
