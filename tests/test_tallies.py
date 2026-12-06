@@ -32,6 +32,10 @@ class DbTests(unittest.TestCase):
         with core._connect() as conn:
             conn.execute("DELETE FROM tallies")
 
+    def tearDown(self):
+        with core._connect() as conn:
+            conn.execute("DELETE FROM tallies")
+
     def test_bump_floor_and_delete(self):
         tid = tallies.create("Coffee")
         self.assertEqual(tallies.bump(tid, 1), 1)
@@ -45,6 +49,26 @@ class DbTests(unittest.TestCase):
         self.assertIsNone(tallies.bump(tid + 999, 1))
         tallies.delete(tid)
         self.assertEqual(tallies.list_all(), [])
+
+    def test_groups(self):
+        a = tallies.create("Tally A", "  Work   desk ")
+        b = tallies.create("Tally B")
+        groups = {t["name"]: t["group_name"] for t in tallies.list_all()}
+        self.assertEqual(groups, {"Tally A": "Work desk", "Tally B": None})
+        self.assertTrue(tallies.set_group(b, "Work desk"))
+        self.assertTrue(tallies.set_group(a, "  "))
+        groups = {t["name"]: t["group_name"] for t in tallies.list_all()}
+        self.assertEqual(groups, {"Tally A": None, "Tally B": "Work desk"})
+        self.assertFalse(tallies.set_group(b + 999, "x"))
+
+    def test_patch_changes_only_what_is_sent(self):
+        tid = tallies.create("Coffee", "Drinks")
+        tallies.patch_tally(tid, tallies.TallyUpdateRequest(name="Espresso"))
+        [t] = tallies.list_all()
+        self.assertEqual((t["name"], t["group_name"]), ("Espresso", "Drinks"))
+        tallies.patch_tally(tid, tallies.TallyUpdateRequest(group_name=None))
+        [t] = tallies.list_all()
+        self.assertEqual((t["name"], t["group_name"]), ("Espresso", None))
 
 
 if __name__ == "__main__":

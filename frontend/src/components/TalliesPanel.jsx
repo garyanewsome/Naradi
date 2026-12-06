@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
-import { bumpTally, createTally, deleteTally, listTallies, renameTally } from '../api/index.js';
+import { bumpTally, createTally, deleteTally, listTallies, renameTally, setTallyGroup } from '../api/index.js';
 import { Bars, shortDate } from './Charts.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
+
+const UNGROUPED = '\u0000ungrouped'; // a filter value no real group name can equal
+
+const inputStyle = { background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 8, padding: '8px 12px', fontSize: 16 };
 
 const small = { height: 28, borderRadius: 8, background: 'transparent', fontSize: 12, fontWeight: 600, padding: '0 10px' };
 
@@ -62,12 +66,24 @@ function Tile({ tally, selected, onBump, onSelect }) {
   );
 }
 
-function Detail({ tally, onDelete, onRename }) {
+function Detail({ tally, groups, onDelete, onRename, onSetGroup }) {
   const isMobile = useIsMobile();
   const [confirming, setConfirming] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState(tally.name);
   const [error, setError] = useState('');
+  const [groupDraft, setGroupDraft] = useState(tally.group_name || '');
+
+  async function handleGroup(e) {
+    e.preventDefault();
+    if (groupDraft.trim() === (tally.group_name || '')) return;
+    try {
+      await onSetGroup(tally, groupDraft.trim());
+      setError('');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   async function handleRename(e) {
     e.preventDefault();
@@ -121,6 +137,22 @@ function Detail({ tally, onDelete, onRename }) {
           </button>
         )}
       </div>
+      <form onSubmit={handleGroup} style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <label style={{ fontSize: 12, color: 'var(--text-dim)' }} htmlFor={`group-${tally.id}`}>Group</label>
+        <input
+          id={`group-${tally.id}`}
+          list="tally-groups"
+          value={groupDraft}
+          onChange={(e) => setGroupDraft(e.target.value)}
+          placeholder="None"
+          maxLength={100}
+          style={{ ...inputStyle, padding: '6px 10px', fontSize: 16, flex: 1, minWidth: 140, maxWidth: 240 }}
+        />
+        <datalist id="tally-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist>
+        <button type="submit" disabled={groupDraft.trim() === (tally.group_name || '')} style={{ ...small, border: '1px solid var(--accent-glow)', color: 'var(--accent)', opacity: groupDraft.trim() === (tally.group_name || '') ? 0.4 : 1 }}>
+          Set group
+        </button>
+      </form>
       {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>}
       <div style={{ display: 'flex', gap: isMobile ? 18 : 32, flexWrap: 'wrap' }}>
         <Stat label="today" value={totals.today} />
@@ -139,6 +171,8 @@ export default function TalliesPanel() {
   const [selectedId, setSelectedId] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState('');
+  const [newGroup, setNewGroup] = useState('');
+  const [filter, setFilter] = useState('all'); // 'all', a group's name, or UNGROUPED
   const [error, setError] = useState('');
 
   async function refresh() {
@@ -171,18 +205,24 @@ export default function TalliesPanel() {
     if (!name.trim()) return;
     setError('');
     try {
-      await createTally(name.trim());
+      await createTally(name.trim(), newGroup.trim());
     } catch (err) {
       setError(err.message);
       return;
     }
     setName('');
+    setNewGroup('');
     setShowForm(false);
     refresh();
   }
 
   async function handleRename(tally, name) {
     await renameTally(tally.id, name);
+    await refresh();
+  }
+
+  async function handleSetGroup(tally, groupName) {
+    await setTallyGroup(tally.id, groupName);
     await refresh();
   }
 
@@ -193,13 +233,55 @@ export default function TalliesPanel() {
   }
 
   const selected = (tallies || []).find((t) => t.id === selectedId);
+  const groups = [...new Set((tallies || []).map((t) => t.group_name).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const hasUngrouped = (tallies || []).some((t) => !t.group_name);
+  // A filter whose group has emptied (the last tally moved out) falls back to all.
+  const activeFilter = filter === 'all' || (filter === UNGROUPED && hasUngrouped) || groups.includes(filter) ? filter : 'all';
+  const chips = groups.length > 0 ? [['all', 'All'], ...groups.map((g) => [g, g]), ...(hasUngrouped ? [[UNGROUPED, 'Other']] : [])] : [];
+  const shown = (tallies || []).filter((t) =>
+    activeFilter === 'all' ? true : activeFilter === UNGROUPED ? !t.group_name : t.group_name === activeFilter,
+  );
+  // Under "All", tallies sit under their group's heading; a group's own tab needs none.
+  const sections = activeFilter === 'all' && groups.length > 0
+    ? [...groups.map((g) => [g, shown.filter((t) => t.group_name === g)]), ...(hasUngrouped ? [['Other', shown.filter((t) => !t.group_name)]] : [])]
+    : [[null, shown]];
+  const gridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 };
 
   return (
     <>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 }}>
-        {(tallies || []).map((t) => (
-          <Tile key={t.id} tally={t} selected={t.id === selectedId} onBump={handleBump} onSelect={setSelectedId} />
-        ))}
+      {chips.length > 0 && (
+        <div role="tablist" aria-label="Tally groups" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {chips.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={activeFilter === key}
+              onClick={() => setFilter(key)}
+              style={{
+                ...small,
+                height: 30,
+                border: `1px solid ${activeFilter === key ? 'var(--accent-glow)' : 'var(--border)'}`,
+                background: activeFilter === key ? 'var(--accent-wash)' : 'transparent',
+                color: activeFilter === key ? 'var(--accent)' : 'var(--text-dim)',
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {sections.map(([heading, members]) => (
+        <div key={heading || 'tiles'} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {heading && <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-dim)' }}>{heading}</div>}
+          <div style={gridStyle}>
+            {members.map((t) => (
+              <Tile key={t.id} tally={t} selected={t.id === selectedId} onBump={handleBump} onSelect={setSelectedId} />
+            ))}
+          </div>
+        </div>
+      ))}
+      <div style={gridStyle}>
         {showForm ? (
           <form onSubmit={handleAdd} style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 340 }}>
             <input
@@ -209,6 +291,15 @@ export default function TalliesPanel() {
               placeholder="Tally name, e.g. Coffee"
               style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 8, padding: '8px 12px', fontSize: 16 }}
             />
+            <input
+              list="tally-groups"
+              value={newGroup}
+              onChange={(e) => setNewGroup(e.target.value)}
+              placeholder="Group (optional), e.g. Drinks"
+              maxLength={100}
+              style={{ background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 8, padding: '8px 12px', fontSize: 16 }}
+            />
+            <datalist id="tally-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist>
             <div style={{ display: 'flex', gap: 8 }}>
               <button type="submit" style={{ background: 'var(--accent)', color: 'var(--accent-text)', border: 'none', borderRadius: 8, padding: '8px 16px', fontSize: 13, fontWeight: 600 }}>
                 Add tally
@@ -220,19 +311,23 @@ export default function TalliesPanel() {
           </form>
         ) : (
           <button
-            onClick={() => setShowForm(true)}
+            onClick={() => {
+              setNewGroup(groups.includes(activeFilter) ? activeFilter : '');
+              setShowForm(true);
+            }}
             aria-label="New tally"
             style={{ minHeight: 110, borderRadius: 14, background: 'transparent', border: '1px dashed var(--accent-glow)', color: 'var(--accent)', fontSize: 13, fontWeight: 600 }}
           >
             + New tally
           </button>
         )}
+
       </div>
       {tallies && tallies.length === 0 && !showForm && (
         <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Nothing counted yet. Add something like "Coffee", then tap its tile each time.</div>
       )}
       {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>}
-      {selected && <Detail key={selected.id} tally={selected} onDelete={handleDelete} onRename={handleRename} />}
+      {selected && <Detail key={selected.id} tally={selected} groups={groups} onDelete={handleDelete} onRename={handleRename} onSetGroup={handleSetGroup} />}
     </>
   );
 }
