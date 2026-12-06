@@ -20,6 +20,14 @@ MAX_COUNT = 10_000
 
 class NewTallyRequest(BaseModel):
     name: str = Field(max_length=100)
+    group_name: str | None = Field(default=None, max_length=100)
+
+
+class TallyUpdateRequest(BaseModel):
+    """Whichever of these is sent changes; an empty or null group_name takes the tally out of its group."""
+
+    name: str | None = Field(default=None, max_length=100)
+    group_name: str | None = Field(default=None, max_length=100)
 
 
 class BumpRequest(BaseModel):
@@ -48,6 +56,8 @@ def init_tables(conn) -> None:
         )
         """
     )
+    # Added after the first release; existing tallies simply have no group.
+    conn.execute("ALTER TABLE tallies ADD COLUMN IF NOT EXISTS group_name TEXT")
 
 
 def summary(counts: dict[date, int], today: date) -> dict:
@@ -81,7 +91,7 @@ def _counts(conn, tally_id: int) -> dict[date, int]:
 def list_all() -> list[dict]:
     today = core._today()
     with _connect() as conn:
-        tallies = conn.execute("SELECT id, name FROM tallies ORDER BY created_at, id").fetchall()
+        tallies = conn.execute("SELECT id, name, group_name FROM tallies ORDER BY created_at, id").fetchall()
         return [
             {
                 **t,
@@ -93,13 +103,18 @@ def list_all() -> list[dict]:
         ]
 
 
-def create(name: str) -> int:
+def _group(name: str | None) -> str | None:
+    return " ".join(name.split()) or None if name else None
+
+
+def create(name: str, group_name: str | None = None) -> int:
     name = " ".join(name.split())
     if not name:
         raise ValueError("Name the tally")
     with _connect() as conn:
         row = conn.execute(
-            "INSERT INTO tallies (name) VALUES (%s) ON CONFLICT (name) DO NOTHING RETURNING id", (name,)
+            "INSERT INTO tallies (name, group_name) VALUES (%s, %s) ON CONFLICT (name) DO NOTHING RETURNING id",
+            (name, _group(group_name)),
         ).fetchone()
     if row is None:
         raise ValueError(f"There's already a tally called {name}")
@@ -139,6 +154,14 @@ def rename(tally_id: int, name: str) -> bool:
         return conn.execute("UPDATE tallies SET name = %s WHERE id = %s RETURNING id", (name, tally_id)).fetchone() is not None
 
 
+def set_group(tally_id: int, group_name: str | None) -> bool:
+    """Puts the tally in a group, or takes it out with an empty name. False if it doesn't exist."""
+    with _connect() as conn:
+        return conn.execute(
+            "UPDATE tallies SET group_name = %s WHERE id = %s RETURNING id", (_group(group_name), tally_id)
+        ).fetchone() is not None
+
+
 def delete(tally_id: int) -> None:
     with _connect() as conn:
         conn.execute("DELETE FROM tallies WHERE id = %s", (tally_id,))
@@ -152,7 +175,7 @@ def get_tallies():
 @router.post("/tallies")
 def post_tally(request: NewTallyRequest):
     try:
-        return {"id": create(request.name)}
+        return {"id": create(request.name, request.group_name)}
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
 
@@ -169,9 +192,13 @@ def post_bump(tally_id: int, request: BumpRequest):
 
 
 @router.patch("/tallies/{tally_id}")
-def patch_tally(tally_id: int, request: NewTallyRequest):
+def patch_tally(tally_id: int, request: TallyUpdateRequest):
+    found = True
     try:
-        found = rename(tally_id, request.name)
+        if "name" in request.model_fields_set and request.name is not None:
+            found = rename(tally_id, request.name)
+        if found and "group_name" in request.model_fields_set:
+            found = set_group(tally_id, request.group_name)
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
     if not found:

@@ -16,6 +16,7 @@ export default defineConfig({
       '/conversations': BACKEND,
       '/tasks': BACKEND,
       '/habits': BACKEND,
+      '/tallies': BACKEND,
       '/todo-lists': BACKEND,
       '/todo-items': BACKEND,
       '/workouts': BACKEND,
