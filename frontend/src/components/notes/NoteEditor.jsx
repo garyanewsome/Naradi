@@ -16,12 +16,21 @@ export function NoteEditor({ noteId, value, onChange, isMobile }) {
     const el = titleRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
+    // A view that isn't showing (this one stays mounted while another is open)
+    // measures 0; leave the natural height rather than collapsing the title.
+    if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`;
   }
   useLayoutEffect(fitTitle, [title, isMobile, noteId]);
   useEffect(() => {
     window.addEventListener('resize', fitTitle);
-    return () => window.removeEventListener('resize', fitTitle);
+    // The page loads hidden behind whichever view is open, so the title can't be
+    // measured until it is shown. Showing it, or any change in its width, fits it.
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fitTitle);
+    if (observer && titleRef.current) observer.observe(titleRef.current);
+    return () => {
+      window.removeEventListener('resize', fitTitle);
+      observer?.disconnect();
+    };
   }, []);
 
   function applyCaret(field, pos) {
