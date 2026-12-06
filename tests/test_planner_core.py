@@ -8,17 +8,20 @@ if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
 from app import planner_db
-from app.planner import core, notes, settings, sketches
+from app.planner import core, notes, settings, sketches, trackers
 
 
 class PureTests(unittest.TestCase):
     def test_planner_db_still_offers_what_moved(self):
         # Callers keep using planner_db.xxx while the split happens.
         self.assertIs(planner_db._connect, core._connect)
-        self.assertIs(planner_db._today, core._today)
         self.assertIs(planner_db.init_planner_db, core.init_planner_db)
         self.assertIs(planner_db.get_setting, settings.get_setting)
         self.assertIs(planner_db.set_setting, settings.set_setting)
+
+    def test_planner_db_today_follows_core(self):
+        with mock.patch.object(core, "_today", return_value=date(2026, 1, 2)):
+            self.assertEqual(planner_db._today(), date(2026, 1, 2))
 
     def test_today_is_a_date(self):
         self.assertIsInstance(core._today(), date)
@@ -37,7 +40,7 @@ class PureTests(unittest.TestCase):
         steps = core.table_setup_steps()
         self.assertEqual(
             steps,
-            [planner_db._init_remaining_tables, settings.init_tables, notes.init_tables, sketches.init_tables],
+            [planner_db._init_remaining_tables, settings.init_tables, notes.init_tables, sketches.init_tables, trackers.init_tables],
         )
 
 

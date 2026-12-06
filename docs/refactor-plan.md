@@ -30,7 +30,7 @@ app/
     sketches.py    # tables, logic, router
     notes.py
     tasks.py
-    trackers.py    # habits, habit amounts, tallies
+    trackers/      # habits.py, amounts.py, tallies.py, one router in __init__.py
     todo.py        # lists, items, recurrence, agenda
   tools/           # chat tools, one file per group, each registers its own tools + keywords
   main.py          # app creation, middleware, include_router calls only
@@ -74,8 +74,9 @@ DB-test skips and the snapshot test passes.
 from `main.py` into their own routers.
 
 **4. Trackers.** Move habits (including `habit_amounts.py` and the habit
-routes in `main.py`) and tallies into `app/planner/trackers.py`, one router.
-Habit chat stays where it is for now.
+routes in `main.py`) and tallies into one `app/planner/trackers/` package with a
+single router (a package, not one file: habit amounts and tallies both define
+`summary` and `create`). Habit chat stays where it is for now.
 
 **5. Tasks.** Move tasks and their routes.
 

@@ -8,7 +8,8 @@ from datetime import date, timedelta
 
 # Moved into app/planner/ (docs/refactor-plan.md). Re-exported so every
 # `planner_db.xxx` caller keeps working until the facade is removed.
-from app.planner.core import PLANNER_DB_URL, _connect, _today, init_planner_db  # noqa: F401
+from app.planner import core
+from app.planner.core import PLANNER_DB_URL, _connect, init_planner_db  # noqa: F401
 from app.planner.notes import (  # noqa: F401
     create_note,
     create_note_with_content,
@@ -22,7 +23,25 @@ from app.planner.notes import (  # noqa: F401
     update_note,
 )
 from app.planner.settings import get_setting, set_setting  # noqa: F401
+from app.planner.trackers.habits import (  # noqa: F401
+    delete_habit,
+    get_or_create_habit,
+    habit_amounts_by_day,
+    habit_history,
+    habit_last_n_days,
+    habit_streak,
+    list_habits_with_streaks,
+    log_habit,
+    set_habit_log,
+    set_habit_order,
+)
 from app.planner.sketches import create_sketch, delete_sketch, list_sketches, update_sketch  # noqa: F401
+
+
+def _today() -> date:
+    # Asks core each time, so a test that fixes today's date patches
+    # `core._today` once and every feature module sees it.
+    return core._today()
 
 
 def _init_remaining_tables(conn) -> None:
@@ -53,41 +72,6 @@ def _init_remaining_tables(conn) -> None:
         )
         """
     )
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS habits (
-            id SERIAL PRIMARY KEY,
-            name TEXT NOT NULL UNIQUE,
-            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-        )
-        """
-    )
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS habit_logs (
-            id SERIAL PRIMARY KEY,
-            habit_id INTEGER NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
-            logged_date DATE NOT NULL,
-            UNIQUE (habit_id, logged_date)
-        )
-        """
-    )
-    # Habits that count something (app/habit_amounts.py). A unit turns
-    # counting on; each logged day then holds one number.
-    conn.execute(
-        """
-        ALTER TABLE habits
-            ADD COLUMN IF NOT EXISTS unit TEXT,
-            ADD COLUMN IF NOT EXISTS add_up BOOLEAN NOT NULL DEFAULT true,
-            ADD COLUMN IF NOT EXISTS hide_streak BOOLEAN NOT NULL DEFAULT false
-        """
-    )
-    conn.execute("ALTER TABLE habit_logs ADD COLUMN IF NOT EXISTS amount NUMERIC(10, 2)")
-    # Hand-set order on the Habits tab; habits never ordered sort last, by name.
-    conn.execute("ALTER TABLE habits ADD COLUMN IF NOT EXISTS position INTEGER")
-    from app import tallies
-
-    tallies.init_tables(conn)
     # Daily body and food numbers (app/daily_log.py). Weight is in pounds.
     conn.execute(
         """
@@ -556,167 +540,6 @@ def complete_task(task_id: int) -> None:
 def delete_task(task_id: int) -> None:
     with _connect() as conn:
         conn.execute("DELETE FROM tasks WHERE id = %s", (task_id,))
-
-
-# ---- Habits ------------------------------------------------------------
-
-
-def delete_habit(habit_id: int) -> None:
-    # habit_logs has ON DELETE CASCADE on its habit_id foreign key, so its
-    # rows for this habit go with it — no separate cleanup needed.
-    with _connect() as conn:
-        conn.execute("DELETE FROM habits WHERE id = %s", (habit_id,))
-
-
-def get_or_create_habit(name: str) -> dict:
-    with _connect() as conn:
-        row = conn.execute(
-            """
-            INSERT INTO habits (name) VALUES (%s)
-            ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
-            RETURNING id, name
-            """,
-            (name,),
-        ).fetchone()
-    return dict(row)
-
-
-def log_habit(name: str, on_date: date | None = None) -> dict:
-    on_date = on_date or _today()
-    habit = get_or_create_habit(name)
-    with _connect() as conn:
-        conn.execute(
-            """
-            INSERT INTO habit_logs (habit_id, logged_date) VALUES (%s, %s)
-            ON CONFLICT (habit_id, logged_date) DO NOTHING
-            """,
-            (habit["id"], on_date),
-        )
-    return habit
-
-
-def habit_streak(name: str) -> int:
-    """Consecutive days logged, counting back from today (or yesterday, so
-    a habit already logged yesterday doesn't show as broken before today's
-    log happens)."""
-    with _connect() as conn:
-        habit = conn.execute("SELECT id FROM habits WHERE name = %s", (name,)).fetchone()
-        if not habit:
-            return 0
-        rows = conn.execute(
-            "SELECT logged_date FROM habit_logs WHERE habit_id = %s ORDER BY logged_date DESC",
-            (habit["id"],),
-        ).fetchall()
-
-    logged_dates = {row["logged_date"] for row in rows}
-    if not logged_dates:
-        return 0
-
-    today = _today()
-    cursor = today if today in logged_dates else today.fromordinal(today.toordinal() - 1)
-    streak = 0
-    while cursor in logged_dates:
-        streak += 1
-        cursor = cursor.fromordinal(cursor.toordinal() - 1)
-    return streak
-
-
-def set_habit_order(habit_ids: list[int]) -> None:
-    """Store the order the habits are shown in: first id first. Ids that no
-    longer exist are ignored."""
-    with _connect() as conn:
-        for position, habit_id in enumerate(habit_ids):
-            conn.execute("UPDATE habits SET position = %s WHERE id = %s", (position, habit_id))
-
-
-def habit_amounts_by_day(conn, habit_id: int) -> dict[date, float]:
-    rows = conn.execute(
-        "SELECT logged_date, amount::float8 AS amount FROM habit_logs WHERE habit_id = %s AND amount IS NOT NULL",
-        (habit_id,),
-    ).fetchall()
-    return {row["logged_date"]: row["amount"] for row in rows}
-
-
-def habit_history(habit_id: int) -> dict | None:
-    """Every date this habit was logged, for the calendar popup. `today` is
-    the app's own timezone-aware date so the calendar agrees with the streak
-    about which day it is. None if the habit doesn't exist."""
-    from app import habit_amounts
-
-    today = _today()
-    with _connect() as conn:
-        habit = conn.execute(
-            "SELECT id, name, unit, add_up, hide_streak FROM habits WHERE id = %s", (habit_id,)
-        ).fetchone()
-        if habit is None:
-            return None
-        rows = conn.execute(
-            "SELECT logged_date FROM habit_logs WHERE habit_id = %s ORDER BY logged_date",
-            (habit_id,),
-        ).fetchall()
-        amounts = habit_amounts_by_day(conn, habit_id)
-    return {
-        **habit,
-        "today": today.isoformat(),
-        "dates": [row["logged_date"].isoformat() for row in rows],
-        "amounts": {day.isoformat(): n for day, n in amounts.items()},
-        "chart": habit_amounts.chart(amounts, habit["add_up"], today),
-    }
-
-
-def habit_last_n_days(habit_id: int, days: int = 7) -> list[dict]:
-    """Real per-day history, oldest to newest (last element is today) — not
-    derived from the streak, so a gap earlier in the week shows correctly
-    even if today's log continues an otherwise-broken streak. Each day
-    carries its own date so the UI can toggle a specific day, not just
-    today."""
-    today = _today()
-    start = today - timedelta(days=days - 1)
-    with _connect() as conn:
-        rows = conn.execute(
-            "SELECT logged_date, amount::float8 AS amount FROM habit_logs WHERE habit_id = %s AND logged_date >= %s",
-            (habit_id, start),
-        ).fetchall()
-    logged = {row["logged_date"]: row["amount"] for row in rows}
-    return [
-        {"date": day.isoformat(), "logged": day in logged, "amount": logged.get(day)}
-        for day in (start + timedelta(days=i) for i in range(days))
-    ]
-
-
-def set_habit_log(habit_id: int, on_date: date, logged: bool) -> None:
-    with _connect() as conn:
-        if logged:
-            conn.execute(
-                "INSERT INTO habit_logs (habit_id, logged_date) VALUES (%s, %s) ON CONFLICT (habit_id, logged_date) DO NOTHING",
-                (habit_id, on_date),
-            )
-        else:
-            conn.execute(
-                "DELETE FROM habit_logs WHERE habit_id = %s AND logged_date = %s",
-                (habit_id, on_date),
-            )
-
-
-def list_habits_with_streaks() -> list[dict]:
-    from app import habit_amounts
-
-    today = _today()
-    with _connect() as conn:
-        rows = conn.execute("SELECT id, name, unit, add_up, hide_streak FROM habits ORDER BY position NULLS LAST, name").fetchall()
-        totals = {
-            row["id"]: habit_amounts.summary(habit_amounts_by_day(conn, row["id"]), today)
-            for row in rows if row["unit"]
-        }
-    return [
-        {
-            **row,
-            "streak": habit_streak(row["name"]),
-            "last_7_days": habit_last_n_days(row["id"]),
-            "totals": totals.get(row["id"]),
-        }
-        for row in rows
-    ]
 
 
 # ---- Todo lists ----------------------------------------------------------

@@ -6,7 +6,8 @@ import re
 from contextvars import ContextVar
 from datetime import date
 
-from app import chore_chat, habit_amounts, planner_db
+from app import chore_chat, planner_db
+from app.planner.trackers import amounts as habit_amounts
 
 _NUMBER_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
                  "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
