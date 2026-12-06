@@ -3,7 +3,6 @@ import json
 import logging
 import os
 import uuid
-from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -28,7 +27,7 @@ from app.db import (
     rename_conversation,
     update_message_content,
 )
-from app.planner import notes_routes, sketches, trackers
+from app.planner import notes_routes, sketches, tasks, trackers
 from app import activities, chores, connector, daily_import, daily_log, entertainment, nav_order, persona, planner_db, recap, trends, workout_charts, workout_import, workouts
 
 logger = logging.getLogger("naradi")
@@ -43,6 +42,7 @@ app.include_router(daily_log.router)
 app.include_router(daily_import.router)
 app.include_router(entertainment.router)
 app.include_router(trackers.router)
+app.include_router(tasks.router)
 app.include_router(notes_routes.router)
 app.include_router(sketches.router)
 app.include_router(trends.router)
@@ -104,28 +104,6 @@ class ResendRequest(BaseModel):
     content: str | None = None
     model: str | None = None
     think: bool = False
-
-
-Quadrant = Literal["do", "schedule", "next", "backlog"]
-
-
-class TaskRequest(BaseModel):
-    title: str
-    quadrant: Quadrant
-    due_date: str | None = None
-    notes: str | None = None
-
-
-class TaskUpdateRequest(BaseModel):
-    quadrant: Quadrant | None = None
-    title: str | None = None
-    notes: str | None = None
-    position: float | None = None
-    # Distinguishing "omitted" (None, don't touch) from "clear it" needs a
-    # value that isn't None but also isn't a real date — "" means clear,
-    # matching how title/notes already treat an empty-but-present string as
-    # a real value, not "field not sent". See update_task's due_date arg.
-    due_date: str | None = None
 
 
 class LoginRequest(BaseModel):
@@ -426,52 +404,6 @@ def resend(conversation_id: str, message_id: int, request: ResendRequest):
         raise HTTPException(status_code=400, detail="Nothing left to resend after truncation")
 
     return _stream_and_persist(conversation_id, history, request.model, request.think)
-
-
-@app.get("/tasks")
-def get_tasks(status: str | None = "open"):
-    return {"tasks": planner_db.list_tasks(status=status)}
-
-
-@app.post("/tasks")
-def post_task(request: TaskRequest):
-    return planner_db.create_task(
-        request.title,
-        quadrant=request.quadrant,
-        due_date=request.due_date,
-        notes=request.notes,
-    )
-
-
-@app.patch("/tasks/{task_id}")
-def patch_task(task_id: int, request: TaskUpdateRequest):
-    planner_db.update_task(
-        task_id,
-        quadrant=request.quadrant,
-        title=request.title,
-        notes=request.notes,
-        position=request.position,
-        due_date=request.due_date,
-    )
-    return {"status": "ok"}
-
-
-@app.patch("/tasks/{task_id}/complete")
-def patch_task_complete(task_id: int):
-    planner_db.complete_task(task_id)
-    return {"status": "ok"}
-
-
-@app.patch("/tasks/{task_id}/reopen")
-def patch_task_reopen(task_id: int):
-    planner_db.reopen_task(task_id)
-    return {"status": "ok"}
-
-
-@app.delete("/tasks/{task_id}")
-def remove_task(task_id: int):
-    planner_db.delete_task(task_id)
-    return {"status": "ok"}
 
 
 @app.get("/todo-lists")
