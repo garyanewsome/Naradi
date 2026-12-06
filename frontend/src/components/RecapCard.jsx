@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { latestRecap, saveRecapToVault, updateRecap } from '../api/index.js';
 import { renderMarkdown } from '../lib/markdown.js';
+import RecapView from './RecapView.jsx';
 import { addDays } from '../lib/dates.js';
 import { card, dim, outline } from '../views/workoutStyles.js';
 import { shortDate } from './Charts.jsx';
@@ -46,8 +47,12 @@ export default function RecapCard({ active }) {
       </button>
       {open && (
         <>
-          {/* renderMarkdown escapes its input before adding any tags. */}
-          <div style={{ fontSize: 14, lineHeight: 1.5, overflowWrap: 'anywhere' }} dangerouslySetInnerHTML={{ __html: renderMarkdown(recap.markdown) }} />
+          {recap.facts ? (
+            <RecapView recap={recap} />
+          ) : (
+            /* renderMarkdown escapes its input before adding any tags. */
+            <div style={{ fontSize: 14, lineHeight: 1.5, overflowWrap: 'anywhere' }} dangerouslySetInnerHTML={{ __html: renderMarkdown(recap.markdown) }} />
+          )}
           {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>}
           {recap.vault_error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{recap.vault_error}</div>}
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 8 }}>

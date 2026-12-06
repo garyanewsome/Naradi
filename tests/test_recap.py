@@ -75,7 +75,11 @@ class RecapTests(unittest.TestCase):
 
     def setUp(self):
         self.wipe()
-        for target, value in ((core, ("_today", TODAY)), (recap, ("summarize", "A steady week."))):
+        for target, value in (
+            (core, ("_today", TODAY)),
+            (recap, ("summarize", "A steady week.")),
+            (recap.dev_work, ("fetch", [])),
+        ):
             patcher = mock.patch.object(target, value[0], return_value=value[1])
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -159,6 +163,30 @@ class RecapTests(unittest.TestCase):
         self.assertIn("> [!todo]- Shop: 1 done\n> - Milk", text)
         self.assertIn("> [!todo]- Work: 1 overdue\n> - Call (due", text)
         self.assertNotIn("- Todo: ", text)
+
+    def test_built_section_and_order(self):
+        facts = {
+            "tasks_done": ["Ship it"], "habits": [], "gym": [], "previous_volume": 0, "new_bests": [],
+            "activities": [], "chores_done": [], "upcoming": [], "daily": None,
+            "todos_done": [{"text": "Milk", "list": "Shop"}],
+            "slipping": {"tasks": [], "chores": [], "habits": [], "todos": [{"text": "Call", "list": "W", "date": "2026-11-20"}]},
+            "dev_work": [
+                {"date": "2026-11-16", "kind": "dev", "title": "Fitness page", "detail": "Three tabs."},
+                {"date": "2026-11-17", "kind": "overnight", "title": "Plugin release", "detail": ""},
+            ],
+        }
+        text = recap.body(facts)
+        self.assertIn("- Mon Nov 16: Fitness page. Three tabs.", text)
+        self.assertIn("- Tue Nov 17 (overnight): Plugin release", text)
+        order = [text.index(f"## {name}") for name in ("Done", "Built", "Todos done", "Slipping")]
+        self.assertEqual(order, sorted(order))
+
+    def test_generate_keeps_the_dev_work_in_the_facts(self):
+        entry = {"date": "2026-11-16", "kind": "dev", "title": "Fitness page", "detail": ""}
+        with mock.patch.object(recap.dev_work, "fetch", return_value=[entry]):
+            stored = recap.generate(SUNDAY)
+        self.assertEqual(stored["facts"]["dev_work"], [entry])
+        self.assertIn("Fitness page", stored["markdown"])
 
     def test_empty_week_renders(self):
         from app import recap_facts

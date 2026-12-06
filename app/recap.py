@@ -17,7 +17,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from psycopg.types.json import Jsonb
 
-from app import recap_facts
+from app import dev_work, recap_facts
 from app.planner import core
 from app.config import CHAT_MODEL, OLLAMA_HOST, OLLAMA_NUM_CTX, RECAP_FOLDER, VAULT_KEEPER_URL
 
@@ -148,13 +148,7 @@ def body(facts: dict) -> str:
 
     done = [f"- Task: {_one_line(t)}" for t in facts["tasks_done"]]
     counts = f"{_plural(len(facts['tasks_done']), 'board task')} and {_plural(len(facts['todos_done']), 'todo')} finished."
-    todos = _grouped(facts["todos_done"], lambda t: f"- {_one_line(t['text'])}")
-    section("Done", [counts, *_listed(done), *_folded(todos, "done")])
-
-    section(
-        "Habits",
-        [f"- {_one_line(h['name'])}: {h['days']} of 7 days (week before: {h['previous']})" for h in facts["habits"]],
-    )
+    section("Done", [counts, *_listed(done)])
 
     training = []
     if facts["gym"] or facts["previous_volume"]:
@@ -179,7 +173,22 @@ def body(facts: dict) -> str:
 
     section("Body and food", _daily_lines(facts.get("daily")))
 
+    built = [
+        f"- {_day(d['date'])}{' (overnight)' if d['kind'] == 'overnight' else ''}: {_one_line(d['title'])}"
+        + (f". {_one_line(d['detail'])}" if d["detail"] else "")
+        for d in facts.get("dev_work") or []
+    ]
+    section("Built", _listed(built))
+
+    section(
+        "Habits",
+        [f"- {_one_line(h['name'])}: {h['days']} of 7 days (week before: {h['previous']})" for h in facts["habits"]],
+    )
+
     section("Chores", _listed([f"- {_one_line(c['name'])} ({_day(c['date'])})" for c in facts["chores_done"]]))
+
+    todos = _grouped(facts["todos_done"], lambda t: f"- {_one_line(t['text'])}")
+    section("Todos done", _folded(todos, "done"))
 
     slipping = facts["slipping"]
     lines = [f"- Overdue task: {_one_line(t['title'])} (due {_day(t['date'])})" for t in slipping["tasks"]]
@@ -266,6 +275,7 @@ def _public(row) -> dict | None:
         "week_start": row["week_start"].isoformat(),
         "markdown": row["markdown"],
         "summary": row["summary"],
+        "facts": row["facts"],
         "generated_at": row["generated_at"].isoformat(),
         "vault_path": row["vault_path"],
         "vault_error": row["vault_error"],
@@ -287,6 +297,7 @@ def latest() -> dict | None:
 def generate(week_start: date) -> dict:
     """Builds (or rebuilds) a week's recap. Doesn't touch the vault."""
     facts = recap_facts.week_facts(week_start)
+    facts["dev_work"] = dev_work.fetch(week_start)
     summary = summarize(facts)
     with core._connect() as conn:
         conn.execute(
