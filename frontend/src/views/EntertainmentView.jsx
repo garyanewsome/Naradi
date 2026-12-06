@@ -16,6 +16,16 @@ const field = { background: 'var(--panel-2)', border: '1px solid var(--border-st
 const label = { ...dim, display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 };
 const small = { ...outline, padding: '5px 10px', fontSize: 12, flexShrink: 0 };
 const heading = { fontSize: 13, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--accent)', margin: '8px 0 0' };
+// TV / Movies inside a section: a band with an accent bar and a count, so it
+// reads as a heading and not as one more entry.
+function KindHeading({ name, count }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '10px 0 4px', padding: '7px 12px', background: 'var(--panel-2)', borderLeft: '3px solid var(--accent)', borderRadius: 8 }}>
+      <span style={{ fontSize: 15, fontWeight: 700, letterSpacing: '0.04em', color: 'var(--text)' }}>{name}</span>
+      <span style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 600, color: 'var(--accent)', background: 'var(--accent-wash)', borderRadius: 10, padding: '1px 9px' }}>{count}</span>
+    </div>
+  );
+}
 const alertText = { fontSize: 13, color: '#ff6b6b' };
 
 // What the API takes, from a stored entry or a form.
@@ -231,6 +241,7 @@ export default function EntertainmentView({ onOpenDrawer, active }) {
   const watching = by('watching');
   const waiting = [...by('waiting')].sort((a, b) => (a.return_date || '9999').localeCompare(b.return_date || '9999'));
   const want = by('want');
+  const wide = isMobile ? {} : { gridColumn: '1 / -1' };
   const recommended = by('recommended');
   const from = (e) => e.recommended_by && `from ${e.recommended_by}`;
   const button = (entry, text, patch, name) => (
@@ -253,10 +264,18 @@ export default function EntertainmentView({ onOpenDrawer, active }) {
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
       <TopBar title="Entertainment" onOpenDrawer={onOpenDrawer} />
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: isMobile ? 14 : 24 }}>
-        <div style={{ maxWidth: 640, display: 'flex', flexDirection: 'column', gap: 10, paddingBottom: 88 }}>
-          {error && <div role="alert" style={alertText}>{error}</div>}
-          {!data && !error && <div style={dim}>Loading…</div>}
-          {data && entries.length === 0 && <div style={dim}>Nothing yet. Tap + to add something.</div>}
+        <div
+          style={
+            isMobile
+              ? { maxWidth: 640, display: 'flex', flexDirection: 'column', gap: 10, paddingBottom: 88 }
+              : // On a wide screen the sections sit side by side; the ones that
+                // want the whole row ask for it with `wide`.
+                { maxWidth: 1280, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: 16, alignItems: 'start', paddingBottom: 88 }
+          }
+        >
+          {error && <div role="alert" style={{ ...alertText, ...wide }}>{error}</div>}
+          {!data && !error && <div style={{ ...dim, ...wide }}>Loading…</div>}
+          {data && entries.length === 0 && <div style={{ ...dim, ...wide }}>Nothing yet. Tap + to add something.</div>}
 
           {watching.length > 0 && (
             <section style={card}>
@@ -314,35 +333,41 @@ export default function EntertainmentView({ onOpenDrawer, active }) {
           )}
 
           {want.length > 0 && (
-            <section style={card}>
+            <section style={{ ...card, ...wide }}>
               <h2 style={{ ...heading, marginTop: 0 }}>Want to watch</h2>
-              {[['tv', 'TV'], ['movie', 'Movies']].map(([kind, name]) => {
-                const items = want.filter((e) => e.kind === kind);
-                return (
-                  items.length > 0 && (
-                    <div key={kind}>
-                      <div style={{ fontSize: 14, fontWeight: 600, marginTop: 10 }}>{name}</div>
-                      {list(items, (e) => [placeText(e), e.where_to_watch, from(e)].filter(Boolean).join(' · '), (e) => button(e, 'Start', { status: 'watching' }))}
-                    </div>
-                  )
-                );
-              })}
+              <div style={isMobile ? undefined : { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 24, alignItems: 'start' }}>
+                {[['tv', 'TV'], ['movie', 'Movies']].map(([kind, name]) => {
+                  const items = want.filter((e) => e.kind === kind);
+                  return (
+                    items.length > 0 && (
+                      <div key={kind}>
+                        <KindHeading name={name} count={items.length} />
+                        {list(items, (e) => [placeText(e), e.where_to_watch, from(e)].filter(Boolean).join(' · '), (e) => button(e, 'Start', { status: 'watching' }))}
+                      </div>
+                    )
+                  );
+                })}
+              </div>
             </section>
           )}
 
           {by('paused').length > 0 && (
-            <Folding title="Paused" count={by('paused').length}>
-              {list(by('paused'), (e) => [placeText(e), from(e)].filter(Boolean).join(' · '), (e) => button(e, 'Resume', { status: 'watching' }))}
-            </Folding>
+            <div style={wide}>
+              <Folding title="Paused" count={by('paused').length}>
+                {list(by('paused'), (e) => [placeText(e), from(e)].filter(Boolean).join(' · '), (e) => button(e, 'Resume', { status: 'watching' }))}
+              </Folding>
+            </div>
           )}
           {by('done').length > 0 && (
-            <Folding title="Done" count={by('done').length}>{list(by('done'), from)}</Folding>
+            <div style={wide}>
+              <Folding title="Done" count={by('done').length}>{list(by('done'), from)}</Folding>
+            </div>
           )}
           {data?.vault &&
             (data.vault.error ? (
-              <div role="alert" style={alertText}>The vault copy wasn’t updated: {data.vault.error} Naradi will keep trying.</div>
+              <div role="alert" style={{ ...alertText, ...wide }}>The vault copy wasn’t updated: {data.vault.error} Naradi will keep trying.</div>
             ) : (
-              <div style={dim}>Copied to {data.vault.path} shortly after changes.</div>
+              <div style={{ ...dim, ...wide }}>Copied to {data.vault.path} shortly after changes.</div>
             ))}
         </div>
       </div>
