@@ -92,7 +92,7 @@ const interactive = (index, setActive, label) => ({
 });
 
 // points: [{ key, label, value, detail }], one per week, oldest first.
-export function Bars({ title, controls, points, valueHeading }) {
+export function Bars({ title, controls, points, valueHeading, keyHeading = 'Week of' }) {
   const [ref, width] = useWidth();
   const [active, setActive] = useState(null);
   const shown = points[active] || points[points.length - 1];
@@ -109,7 +109,7 @@ export function Bars({ title, controls, points, valueHeading }) {
       title={title}
       controls={controls}
       readout={shown && `${shown.label} · ${shown.detail}`}
-      table={{ headings: ['Week of', valueHeading], rows: [...points].reverse().map((p) => [shortDate(p.key), p.detail]) }}
+      table={{ headings: [keyHeading, valueHeading], rows: [...points].reverse().map((p) => [shortDate(p.key), p.detail]) }}
     >
       <div ref={ref} onPointerLeave={() => setActive(null)}>
         {width > 0 && (

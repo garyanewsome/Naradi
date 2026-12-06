@@ -9,7 +9,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app import audio, auth, documents, health_checks, note_export, system_status, weather
 from app.chat import list_models, run_chat_stream
@@ -29,7 +29,7 @@ from app.db import (
     rename_conversation,
     update_message_content,
 )
-from app import activities, chores, connector, daily_import, daily_log, entertainment, habit_amounts, nav_order, persona, planner_db, recap, trends, workout_charts, workout_import, workouts
+from app import activities, chores, connector, daily_import, daily_log, entertainment, habit_amounts, nav_order, persona, planner_db, recap, tallies, trends, workout_charts, workout_import, workouts
 
 logger = logging.getLogger("naradi")
 
@@ -43,6 +43,7 @@ app.include_router(daily_log.router)
 app.include_router(daily_import.router)
 app.include_router(entertainment.router)
 app.include_router(habit_amounts.router)
+app.include_router(tallies.router)
 app.include_router(trends.router)
 app.include_router(recap.router)
 app.include_router(nav_order.router)
@@ -116,6 +117,10 @@ class TaskRequest(BaseModel):
 
 class HabitLogRequest(BaseModel):
     name: str
+
+
+class HabitOrderRequest(BaseModel):
+    ids: list[int] = Field(max_length=200)
 
 
 class HabitDayRequest(BaseModel):
@@ -510,6 +515,12 @@ def get_habit_history(habit_id: int):
     if history is None:
         raise HTTPException(status_code=404, detail="No such habit")
     return history
+
+
+@app.put("/habits/order")
+def put_habit_order(request: HabitOrderRequest):
+    planner_db.set_habit_order(list(dict.fromkeys(request.ids)))
+    return {"ok": True}
 
 
 @app.post("/habits/log")

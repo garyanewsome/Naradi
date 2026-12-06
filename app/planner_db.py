@@ -92,6 +92,11 @@ def init_planner_db() -> None:
             """
         )
         conn.execute("ALTER TABLE habit_logs ADD COLUMN IF NOT EXISTS amount NUMERIC(10, 2)")
+        # Hand-set order on the Habits tab; habits never ordered sort last, by name.
+        conn.execute("ALTER TABLE habits ADD COLUMN IF NOT EXISTS position INTEGER")
+        from app import tallies
+
+        tallies.init_tables(conn)
         # Daily body and food numbers (app/daily_log.py). Weight is in pounds.
         conn.execute(
             """
@@ -703,6 +708,14 @@ def habit_streak(name: str) -> int:
     return streak
 
 
+def set_habit_order(habit_ids: list[int]) -> None:
+    """Store the order the habits are shown in: first id first. Ids that no
+    longer exist are ignored."""
+    with _connect() as conn:
+        for position, habit_id in enumerate(habit_ids):
+            conn.execute("UPDATE habits SET position = %s WHERE id = %s", (position, habit_id))
+
+
 def habit_amounts_by_day(conn, habit_id: int) -> dict[date, float]:
     rows = conn.execute(
         "SELECT logged_date, amount::float8 AS amount FROM habit_logs WHERE habit_id = %s AND amount IS NOT NULL",
@@ -777,7 +790,7 @@ def list_habits_with_streaks() -> list[dict]:
 
     today = _today()
     with _connect() as conn:
-        rows = conn.execute("SELECT id, name, unit, add_up, hide_streak FROM habits ORDER BY name").fetchall()
+        rows = conn.execute("SELECT id, name, unit, add_up, hide_streak FROM habits ORDER BY position NULLS LAST, name").fetchall()
         totals = {
             row["id"]: habit_amounts.summary(habit_amounts_by_day(conn, row["id"]), today)
             for row in rows if row["unit"]

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import TopBar from '../components/TopBar.jsx';
-import { createHabit, deleteHabit, listHabits, logHabit, setHabitDay } from '../api.js';
+import { createHabit, deleteHabit, listHabits, logHabit, setHabitDay, setHabitOrder } from '../api.js';
 import AmountDialog from '../components/AmountDialog.jsx';
 import HabitSettings from '../components/HabitSettings.jsx';
 import { number } from './workoutStyles.js';
 import { shortDate } from '../components/Charts.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
 import HabitCalendarPopover from '../components/HabitCalendarPopover.jsx';
+import TalliesPanel from '../components/TalliesPanel.jsx';
 
 // What a habit that counts something has so far.
 function amountText(habit) {
@@ -78,6 +79,8 @@ function ConfirmDeleteHabit({ habit, onCancel, onConfirm }) {
 }
 
 export default function HabitsView({ onOpenDrawer }) {
+  const [reordering, setReordering] = useState(false);
+  const [tab, setTab] = useState('habits'); // 'habits' | 'tally'
   const [habits, setHabits] = useState([]);
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState('');
@@ -113,6 +116,16 @@ export default function HabitsView({ onOpenDrawer }) {
     refresh();
   }
 
+  async function handleMove(index, step) {
+    const next = [...habits];
+    const target = index + step;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    setHabits(next);
+    await setHabitOrder(next.map((h) => h.id));
+    refresh();
+  }
+
   async function handleAdd(e) {
     e.preventDefault();
     const trimmed = name.trim();
@@ -141,10 +154,43 @@ export default function HabitsView({ onOpenDrawer }) {
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-      <TopBar title="Habits" subtitle="last 7 days" onOpenDrawer={onOpenDrawer} />
+      <TopBar title="Trackers" subtitle={tab === 'habits' ? 'habits · last 7 days' : 'tally · last 30 days'} onOpenDrawer={onOpenDrawer} />
+
+      <div role="tablist" style={{ display: 'flex', gap: 8, padding: isMobile ? '10px 14px 0' : '12px 24px 0' }}>
+        {[['habits', 'Habits'], ['tally', 'Tally']].map(([key, label]) => (
+          <button
+            key={key}
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            style={{
+              height: 32,
+              padding: '0 16px',
+              borderRadius: 8,
+              fontSize: 13,
+              fontWeight: 600,
+              background: tab === key ? 'var(--accent-wash)' : 'transparent',
+              border: `1px solid ${tab === key ? 'var(--accent-glow)' : 'var(--border)'}`,
+              color: tab === key ? 'var(--accent)' : 'var(--text-dim)',
+            }}
+          >
+            {label}
+          </button>
+        ))}
+        {tab === 'habits' && habits.length > 1 && (
+          <button
+            onClick={() => setReordering(!reordering)}
+            aria-pressed={reordering}
+            style={{ marginLeft: 'auto', height: 32, padding: '0 14px', borderRadius: 8, fontSize: 12, fontWeight: 600, background: 'transparent', border: '1px solid var(--border)', color: reordering ? 'var(--accent)' : 'var(--text-dim)' }}
+          >
+            {reordering ? 'Done' : 'Reorder'}
+          </button>
+        )}
+      </div>
 
       <div style={{ flex: 1, minHeight: 0, padding: isMobile ? 14 : 24, display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto' }}>
-        {habits.map((h) => {
+        {tab === 'tally' && <TalliesPanel />}
+        {tab === 'habits' && habits.map((h, index) => {
           const todayEntry = h.last_7_days[h.last_7_days.length - 1];
           const loggedToday = !!todayEntry?.logged;
           const lit = h.hide_streak ? loggedToday : h.streak > 0;
@@ -162,6 +208,22 @@ export default function HabitsView({ onOpenDrawer }) {
               gap: isMobile ? 10 : 16,
             }}
           >
+            {reordering && (
+              <div style={{ display: 'flex', flexDirection: isMobile ? 'row' : 'column', gap: 4, flexShrink: 0 }}>
+                {[[-1, '▲', 'up'], [1, '▼', 'down']].map(([step, glyph, word]) => (
+                  <button
+                    key={word}
+                    type="button"
+                    aria-label={`Move ${h.name} ${word}`}
+                    disabled={index + step < 0 || index + step >= habits.length}
+                    onClick={() => handleMove(index, step)}
+                    style={{ width: 28, height: 22, padding: 0, borderRadius: 6, background: 'transparent', border: '1px solid var(--accent-glow)', color: 'var(--accent)', fontSize: 10, opacity: index + step < 0 || index + step >= habits.length ? 0.3 : 1 }}
+                  >
+                    {glyph}
+                  </button>
+                ))}
+              </div>
+            )}
             <button
               type="button"
               onClick={() => setCalendarHabit(h)}
@@ -236,7 +298,7 @@ export default function HabitsView({ onOpenDrawer }) {
           );
         })}
 
-        {showForm ? (
+        {tab === 'habits' && (showForm ? (
           <form onSubmit={handleAdd} style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 340, flexShrink: 0 }}>
             <input
               autoFocus
@@ -269,7 +331,7 @@ export default function HabitsView({ onOpenDrawer }) {
           >
             + New habit
           </button>
-        )}
+        ))}
       </div>
 
       {calendarHabit && <HabitCalendarPopover habit={calendarHabit} onClose={() => setCalendarHabit(null)} onChanged={refresh} />}

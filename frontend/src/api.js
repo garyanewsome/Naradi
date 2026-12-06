@@ -203,6 +203,7 @@ const habitRequest = async (url, method, payload) => {
   }
   return res.json();
 };
+export const setHabitOrder = (ids) => habitRequest('/habits/order', 'PUT', { ids });
 export const createHabit = (habit) => habitRequest('/habits', 'POST', habit);
 export const updateHabit = (habitId, settings) => habitRequest(`/habits/${habitId}`, 'PATCH', settings);
 export const putHabitAmount = (habitId, date, amount, mode) =>
@@ -542,3 +543,15 @@ const entertainmentWrite = (url, method, payload) =>
 export const saveEntertainment = (entry, id) =>
   entertainmentWrite(id ? `/entertainment/${id}` : '/entertainment', id ? 'PUT' : 'POST', entry);
 export const deleteEntertainment = (id) => entertainmentWrite(`/entertainment/${id}`, 'DELETE');
+
+// Tallies: whole-number counts per day (coffee, glasses of water).
+export async function listTallies() {
+  const res = await apiFetch('/tallies');
+  if (!res.ok) throw new Error(`Could not load tallies (${res.status})`);
+  return (await res.json()).tallies;
+}
+export const createTally = (name) => habitRequest('/tallies', 'POST', { name });
+export const bumpTally = (tallyId, delta, date) => habitRequest(`/tallies/${tallyId}/bump`, 'POST', { delta, date });
+export async function deleteTally(tallyId) {
+  await apiFetch(`/tallies/${tallyId}`, { method: 'DELETE' });
+}
