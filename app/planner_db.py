@@ -36,6 +36,15 @@ from app.planner.trackers.habits import (  # noqa: F401
     set_habit_order,
 )
 from app.planner.sketches import create_sketch, delete_sketch, list_sketches, update_sketch  # noqa: F401
+from app.planner.tasks import (  # noqa: F401
+    complete_task,
+    create_task,
+    delete_task,
+    find_open_tasks_by_title,
+    list_tasks,
+    reopen_task,
+    update_task,
+)
 
 
 def _today() -> date:
@@ -57,21 +66,6 @@ def _init_remaining_tables(conn) -> None:
     # EXISTS, with a backfill UPDATE if existing rows need real values,
     # never a default that discards information) and touches existing
     # rows only to migrate their data forward, never to wipe them.
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS tasks (
-            id SERIAL PRIMARY KEY,
-            title TEXT NOT NULL,
-            notes TEXT,
-            quadrant TEXT NOT NULL CHECK (quadrant IN ('do', 'schedule', 'next', 'backlog')),
-            status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done')),
-            due_date DATE,
-            position DOUBLE PRECISION NOT NULL DEFAULT 0,
-            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-            completed_at TIMESTAMPTZ
-        )
-        """
-    )
     # Daily body and food numbers (app/daily_log.py). Weight is in pounds.
     conn.execute(
         """
@@ -436,110 +430,6 @@ def _init_remaining_tables(conn) -> None:
                     CHECK (status IN ('recommended', 'want', 'watching', 'waiting', 'paused', 'done'))
             """
         )
-
-
-# ---- Tasks -----------------------------------------------------------
-
-
-def create_task(
-    title: str,
-    quadrant: str,
-    due_date: str | None = None,
-    notes: str | None = None,
-) -> dict:
-    with _connect() as conn:
-        # Append to the end of this quadrant's own order — the position
-        # space is per-quadrant, not global, so moving a task to a
-        # different quadrant never has to renumber anything there.
-        row = conn.execute(
-            """
-            INSERT INTO tasks (title, notes, quadrant, due_date, position)
-            VALUES (%s, %s, %s, %s, COALESCE((SELECT MAX(position) + 1 FROM tasks WHERE quadrant = %s), 0))
-            RETURNING id, title, notes, quadrant, status, due_date, position
-            """,
-            (title, notes, quadrant, due_date, quadrant),
-        ).fetchone()
-    return dict(row)
-
-
-def list_tasks(status: str | None = "open") -> list[dict]:
-    query = "SELECT id, title, notes, quadrant, status, due_date, position, completed_at FROM tasks"
-    params: tuple = ()
-    if status:
-        query += " WHERE status = %s"
-        params = (status,)
-    # Board order (quadrant/position) doesn't mean anything once a task is
-    # done — most-recently-finished-first is what you actually want when
-    # looking back at what got done.
-    query += " ORDER BY completed_at DESC" if status == "done" else " ORDER BY quadrant, position"
-    with _connect() as conn:
-        rows = conn.execute(query, params).fetchall()
-    return [dict(row) for row in rows]
-
-
-def reopen_task(task_id: int) -> None:
-    with _connect() as conn:
-        conn.execute("UPDATE tasks SET status = 'open', completed_at = NULL WHERE id = %s", (task_id,))
-
-
-def find_open_tasks_by_title(title_query: str) -> list[dict]:
-    with _connect() as conn:
-        rows = conn.execute(
-            """
-            SELECT id, title, notes, quadrant, status, due_date, position
-            FROM tasks
-            WHERE status = 'open' AND title ILIKE %s
-            ORDER BY created_at DESC
-            """,
-            (f"%{title_query}%",),
-        ).fetchall()
-    return [dict(row) for row in rows]
-
-
-def update_task(
-    task_id: int,
-    quadrant: str | None = None,
-    title: str | None = None,
-    notes: str | None = None,
-    position: float | None = None,
-    due_date: str | None = None,
-) -> None:
-    fields, params = [], []
-    if quadrant is not None:
-        fields.append("quadrant = %s")
-        params.append(quadrant)
-    if title is not None:
-        fields.append("title = %s")
-        params.append(title)
-    if notes is not None:
-        fields.append("notes = %s")
-        params.append(notes)
-    if position is not None:
-        fields.append("position = %s")
-        params.append(position)
-    if due_date is not None:
-        # "" (present but empty) means clear it — a real NULL, not the
-        # literal string "" — vs None meaning the field was never sent.
-        fields.append("due_date = %s")
-        params.append(due_date or None)
-    if not fields:
-        return
-    params.append(task_id)
-    with _connect() as conn:
-        conn.execute(f"UPDATE tasks SET {', '.join(fields)} WHERE id = %s", params)
-
-
-def complete_task(task_id: int) -> None:
-    with _connect() as conn:
-        conn.execute(
-            "UPDATE tasks SET status = 'done', completed_at = now() WHERE id = %s",
-            (task_id,),
-        )
-
-
-def delete_task(task_id: int) -> None:
-    with _connect() as conn:
-        conn.execute("DELETE FROM tasks WHERE id = %s", (task_id,))
 
 
 # ---- Todo lists ----------------------------------------------------------
