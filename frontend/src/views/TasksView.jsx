@@ -4,6 +4,7 @@ import { completeTask, createTask, deleteTask, listTasks, reopenTask, updateTask
 import useIsMobile from '../hooks/useIsMobile.js';
 import DatePickerPopover from '../components/DatePickerPopover.jsx';
 import { DUE_COLORS, dueTone, formatDue } from '../lib/dates.js';
+import { dragStyle } from '../lib/dragStyle.js';
 import { QUADRANTS, QUADRANT_BY_KEY, MOBILE_QUADRANTS } from '../lib/quadrants.js';
 
 function timeAgo(isoString) {
@@ -18,11 +19,12 @@ function timeAgo(isoString) {
   return `${days}d ago`;
 }
 
-function TaskRow({ task, quadrant, isMobile, isDragOver, onDragStart, onDragOverRow, onDragLeaveRow, onDropOnRow, onComplete, onDelete, onOpen }) {
+function TaskRow({ task, quadrant, isMobile, isDragOver, isDragging, onDragEnd, onDragStart, onDragOverRow, onDragLeaveRow, onDropOnRow, onComplete, onDelete, onOpen }) {
   return (
     <div
       draggable
       onDragStart={(e) => onDragStart(e, task.id)}
+      onDragEnd={onDragEnd}
       onDragOver={onDragOverRow}
       onDragLeave={onDragLeaveRow}
       onDrop={onDropOnRow}
@@ -52,7 +54,7 @@ function TaskRow({ task, quadrant, isMobile, isDragOver, onDragStart, onDragOver
               gap: 8,
               background: 'var(--bg)',
               border: `1px solid ${quadrant.color}`,
-              borderTop: isDragOver ? `2px solid ${quadrant.color}` : `1px solid ${quadrant.color}`,
+              ...dragStyle({ over: isDragOver, active: isDragging, color: quadrant.color }),
               boxShadow: quadrant.dim ? 'none' : `0 0 6px ${quadrant.glow}`,
               borderRadius: 8,
               padding: '8px 10px',
@@ -276,6 +278,8 @@ function QuadrantBox({
   items,
   isDragOver,
   dragOverTaskId,
+  draggingTaskId,
+  onDragEnd,
   onDragOver,
   onDragLeave,
   onDrop,
@@ -380,6 +384,8 @@ function QuadrantBox({
           quadrant={quadrant}
           isMobile={isMobile}
           isDragOver={dragOverTaskId === t.id}
+          isDragging={draggingTaskId === t.id}
+          onDragEnd={onDragEnd}
           onDragStart={onDragStart}
           onDragOverRow={(e) => onDragOverRow(e, t.id)}
           onDragLeaveRow={onDragLeaveRow}
@@ -451,6 +457,7 @@ export default function TasksView({ onOpenDrawer }) {
   const [doneTasks, setDoneTasks] = useState([]);
   const [dragOverKey, setDragOverKey] = useState(null);
   const [dragOverTaskId, setDragOverTaskId] = useState(null);
+  const [draggingTaskId, setDraggingTaskId] = useState(null);
   const [openTaskId, setOpenTaskId] = useState(null);
   const isMobile = useIsMobile();
 
@@ -518,6 +525,7 @@ export default function TasksView({ onOpenDrawer }) {
   }
 
   function handleDragStart(e, taskId) {
+    setDraggingTaskId(taskId);
     e.dataTransfer.setData('text/plain', String(taskId));
     e.dataTransfer.effectAllowed = 'move';
   }
@@ -613,6 +621,12 @@ export default function TasksView({ onOpenDrawer }) {
               items={tasks.filter((t) => t.quadrant === q.key).sort((a, b) => a.position - b.position)}
               isDragOver={dragOverKey === q.key}
               dragOverTaskId={dragOverTaskId}
+              draggingTaskId={draggingTaskId}
+              onDragEnd={() => {
+                setDraggingTaskId(null);
+                setDragOverTaskId(null);
+                setDragOverKey(null);
+              }}
               isMobile={isMobile}
               onDragOver={(e) => {
                 e.preventDefault();

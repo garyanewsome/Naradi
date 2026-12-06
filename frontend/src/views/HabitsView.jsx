@@ -8,6 +8,7 @@ import { shortDate } from '../components/Charts.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
 import HabitCalendarPopover from '../components/HabitCalendarPopover.jsx';
 import TalliesPanel from '../components/TalliesPanel.jsx';
+import { dragStyle } from '../lib/dragStyle.js';
 
 // What a habit that counts something has so far.
 function amountText(habit) {
@@ -220,8 +221,7 @@ export default function HabitsView({ onOpenDrawer }) {
             }}
             onDragEnd={() => setDrag(null)}
             style={{
-              opacity: drag?.from === index ? 0.4 : 1,
-              outline: drag && drag.over === index && drag.from !== index ? '2px dashed var(--accent)' : 'none',
+              ...dragStyle({ over: drag && drag.over === index && drag.from !== index, active: drag?.from === index }),
               background: lit ? 'var(--accent-wash)' : 'var(--panel)',
               border: lit ? '1px solid var(--accent-glow)' : '1px solid var(--border)',
               borderRadius: 12,

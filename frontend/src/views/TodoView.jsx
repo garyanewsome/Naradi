@@ -3,6 +3,7 @@ import TopBar from '../components/TopBar.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
 import DatePickerPopover from '../components/DatePickerPopover.jsx';
 import { DUE_COLORS, dueTone, formatDue } from '../lib/dates.js';
+import { dragStyle } from '../lib/dragStyle.js';
 import {
   listTodoLists,
   createTodoList,
@@ -640,6 +641,7 @@ function ListPicker({ agendaCounts, lists, activeId, onSelect, onCreate, onRenam
   const [renameValue, setRenameValue] = useState('');
   const [confirmingDelete, setConfirmingDelete] = useState(null);
   const [dragOverId, setDragOverId] = useState(null);
+  const [draggingListId, setDraggingListId] = useState(null);
   const [itemDropId, setItemDropId] = useState(null);
 
   if (isMobile && !mobileOpen) return null;
@@ -670,6 +672,7 @@ function ListPicker({ agendaCounts, lists, activeId, onSelect, onCreate, onRenam
   }
 
   function handleDragStart(e, listId) {
+    setDraggingListId(listId);
     e.dataTransfer.setData('text/plain', String(listId));
     e.dataTransfer.effectAllowed = 'move';
   }
@@ -838,6 +841,11 @@ adding ? (
                 <div
                   draggable
                   onDragStart={(e) => handleDragStart(e, list.id)}
+                  onDragEnd={() => {
+                    setDraggingListId(null);
+                    setDragOverId(null);
+                    setItemDropId(null);
+                  }}
                   onDragOver={(e) => {
                     e.preventDefault();
                     if (e.dataTransfer.types.includes(ITEM_DRAG_TYPE)) {
@@ -866,7 +874,7 @@ adding ? (
                     cursor: 'grab',
                     background: itemDropId === list.id ? 'var(--accent-glow)' : list.id === activeId ? 'rgba(255,255,255,0.06)' : 'transparent',
                     boxShadow: list.id === activeId ? 'inset 2px 0 0 var(--accent)' : 'none',
-                    borderTop: dragOverId === list.id ? '2px solid var(--accent)' : '2px solid transparent',
+                    ...dragStyle({ over: dragOverId === list.id, active: draggingListId === list.id }),
                   }}
                 >
                   {list.due_today_count > 0 && (
@@ -931,7 +939,7 @@ adding ? (
   );
 }
 
-function TodoItemRow({ item, listName, otherLists, onMove, onSkip, onToggle, onUpdate, onDelete, onDragStart, isDragOver, onDragOverRow, onDragLeaveRow, onDropOnRow }) {
+function TodoItemRow({ item, listName, otherLists, onMove, onSkip, onToggle, onUpdate, onDelete, onDragStart, onDragEnd, isDragging, isDragOver, onDragOverRow, onDragLeaveRow, onDropOnRow }) {
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState(item.text);
   const [pickingDate, setPickingDate] = useState(false);
@@ -950,6 +958,7 @@ function TodoItemRow({ item, listName, otherLists, onMove, onSkip, onToggle, onU
       className="todo-row"
       draggable
       onDragStart={(e) => onDragStart(e, item.id)}
+      onDragEnd={onDragEnd}
       onDragOver={onDragOverRow}
       onDragLeave={onDragLeaveRow}
       onDrop={onDropOnRow}
@@ -960,13 +969,13 @@ function TodoItemRow({ item, listName, otherLists, onMove, onSkip, onToggle, onU
         gap: 12,
         background: 'var(--panel-2)',
         border: '1px solid var(--border)',
-        borderTop: isDragOver ? '2px solid var(--accent)' : '1px solid var(--border)',
+        ...dragStyle({ over: isDragOver, active: isDragging }),
         borderRadius: 12,
         padding: '12px 14px',
         fontSize: 15.5,
         lineHeight: 1.4,
         cursor: 'grab',
-        opacity: item.done ? 0.7 : 1,
+        ...(item.done && !isDragging ? { opacity: 0.7 } : {}),
       }}
     >
       <button
@@ -1186,6 +1195,7 @@ export default function TodoView({ onOpenDrawer, onAttentionChange }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [hideDone, setHideDone] = useState(true);
   const [dragOverItemId, setDragOverItemId] = useState(null);
+  const [draggingItemId, setDraggingItemId] = useState(null);
   const [agenda, setAgenda] = useState({ overdue: [], due_today: [], tomorrow: [] });
   const isMobile = useIsMobile();
   const activeIdRef = useRef(null);
@@ -1432,6 +1442,7 @@ export default function TodoView({ onOpenDrawer, onAttentionChange }) {
   }
 
   function handleItemDragStart(e, itemId) {
+    setDraggingItemId(itemId);
     e.dataTransfer.setData(ITEM_DRAG_TYPE, String(itemId));
     e.dataTransfer.setData('text/plain', String(itemId));
     e.dataTransfer.effectAllowed = 'move';
@@ -1573,6 +1584,11 @@ export default function TodoView({ onOpenDrawer, onAttentionChange }) {
                   onUpdate={handleUpdateItem}
                   onDelete={handleDeleteItem}
                   onDragStart={handleItemDragStart}
+                  onDragEnd={() => {
+                    setDraggingItemId(null);
+                    setDragOverItemId(null);
+                  }}
+                  isDragging={draggingItemId === item.id}
                   isDragOver={dragOverItemId === item.id}
                   onDragOverRow={(e) => {
                     e.preventDefault();
