@@ -2,7 +2,7 @@
 Obsidian vault as a new note.
 
 A copy, not a move: the scratch note stays where it is. Scratch notes are
-quick capture "meant to get copied into Obsidian later" (planner_db), and
+quick capture "meant to get copied into Obsidian later" (app/planner/notes.py), and
 deleting someone's note as a side effect of saving it is not a thing to do
 by default. The write goes through vault-keeper's /write_note, so it is
 subject to the same vault limits as anything else Naradi writes.
@@ -12,8 +12,8 @@ import re
 
 import httpx
 
-from app import planner_db
 from app.config import VAULT_KEEPER_URL
+from app.planner import notes
 
 DEFAULT_FOLDER = "01 Naradi/Imported"
 
@@ -33,7 +33,7 @@ def _filename(content: str) -> str:
 def export_note(note_id: int, folder: str | None = None, force: bool = False) -> dict:
     """Returns {"vault_path", "already"}. `already` is True when the note had
     been exported before and force was not set, so nothing was written."""
-    note = planner_db.get_note(note_id)
+    note = notes.get_note(note_id)
     if not note:
         raise ExportRefused("That note doesn't exist any more.")
     if note["vault_path"] and not force:
@@ -50,5 +50,5 @@ def export_note(note_id: int, folder: str | None = None, force: bool = False) ->
         raise ExportRefused(response.json().get("detail", "The vault write limits refused it."))
     response.raise_for_status()
     vault_path = response.json()["note_path"]
-    planner_db.record_note_export(note_id, vault_path)
+    notes.record_note_export(note_id, vault_path)
     return {"vault_path": vault_path, "already": False}

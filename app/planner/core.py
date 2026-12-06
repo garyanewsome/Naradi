@@ -37,12 +37,14 @@ def table_setup_steps() -> list:
     points at another (a foreign key) must come after it. Imported here, not at
     the top, because the features import this module."""
     from app import planner_db
-    from app.planner import settings
+    from app.planner import notes, settings, sketches
 
     return [
         # Everything not yet moved into its own module (docs/refactor-plan.md).
         planner_db._init_remaining_tables,
         settings.init_tables,
+        notes.init_tables,
+        sketches.init_tables,
     ]
 
 

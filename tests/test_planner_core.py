@@ -8,7 +8,7 @@ if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
 from app import planner_db
-from app.planner import core, settings
+from app.planner import core, notes, settings, sketches
 
 
 class PureTests(unittest.TestCase):
@@ -31,10 +31,14 @@ class PureTests(unittest.TestCase):
         connect.return_value.commit.assert_called_once()
         connect.return_value.close.assert_called_once()
 
-    def test_setup_steps_run_in_a_fixed_order_with_settings_last(self):
+    def test_setup_steps_run_in_a_fixed_order(self):
+        # The not-yet-moved tables come first; moved features follow, and
+        # note_vault_exports (in notes) points at notes, so each owns both.
         steps = core.table_setup_steps()
-        self.assertEqual(steps[0], planner_db._init_remaining_tables)
-        self.assertEqual(steps[-1], settings.init_tables)
+        self.assertEqual(
+            steps,
+            [planner_db._init_remaining_tables, settings.init_tables, notes.init_tables, sketches.init_tables],
+        )
 
 
 @unittest.skipUnless(TEST_DB_URL, "PLANNER_TEST_DB_URL not set")

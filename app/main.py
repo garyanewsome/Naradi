@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import audio, auth, documents, health_checks, note_export, system_status, weather
+from app import audio, auth, documents, health_checks, system_status, weather
 from app.chat import list_models, run_chat_stream
 from app.config import UPLOADS_DIR
 from app.db import (
@@ -29,6 +29,7 @@ from app.db import (
     rename_conversation,
     update_message_content,
 )
+from app.planner import notes_routes, sketches
 from app import activities, chores, connector, daily_import, daily_log, entertainment, habit_amounts, nav_order, persona, planner_db, recap, tallies, trends, workout_charts, workout_import, workouts
 
 logger = logging.getLogger("naradi")
@@ -44,6 +45,8 @@ app.include_router(daily_import.router)
 app.include_router(entertainment.router)
 app.include_router(habit_amounts.router)
 app.include_router(tallies.router)
+app.include_router(notes_routes.router)
+app.include_router(sketches.router)
 app.include_router(trends.router)
 app.include_router(recap.router)
 app.include_router(nav_order.router)
@@ -170,28 +173,10 @@ class TodoItemUpdateRequest(BaseModel):
     list_id: int | None = None
 
 
-class NoteUpdateRequest(BaseModel):
-    content: str
-
-
-class NotesOrderRequest(BaseModel):
-    ids: list[int]
-
-
 class WeatherLocationRequest(BaseModel):
     name: str
     latitude: float
     longitude: float
-
-
-class SketchCreateRequest(BaseModel):
-    width: int
-    height: int
-
-
-class SketchUpdateRequest(BaseModel):
-    strokes: list | None = None
-    title: str | None = None
 
 
 # Deny-by-default: every request needs a valid session cookie UNLESS it's
@@ -665,72 +650,6 @@ def put_weather_location(request: WeatherLocationRequest):
     if not (-90 <= request.latitude <= 90 and -180 <= request.longitude <= 180):
         raise HTTPException(status_code=400, detail="Coordinates out of range")
     return weather.set_location(request.name, request.latitude, request.longitude)
-
-
-@app.get("/notes")
-def get_notes():
-    return {"notes": planner_db.list_notes()}
-
-
-@app.post("/notes")
-def post_note():
-    return planner_db.create_note()
-
-
-@app.put("/notes/order")
-def put_notes_order(request: NotesOrderRequest):
-    planner_db.reorder_notes(request.ids)
-    return {"status": "ok"}
-
-
-@app.patch("/notes/{note_id}")
-def patch_note(note_id: int, request: NoteUpdateRequest):
-    planner_db.update_note(note_id, request.content)
-    return {"status": "ok"}
-
-
-class NoteToVaultRequest(BaseModel):
-    folder: str | None = None
-    force: bool = False
-
-
-@app.post("/notes/{note_id}/to-vault")
-def note_to_vault(note_id: int, request: NoteToVaultRequest):
-    try:
-        return note_export.export_note(note_id, request.folder, request.force)
-    except note_export.ExportRefused as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    except Exception:
-        logger.exception("Exporting note %s to the vault failed", note_id)
-        raise HTTPException(status_code=502, detail="The vault service didn't respond. Try again in a moment.")
-
-
-@app.delete("/notes/{note_id}")
-def remove_note(note_id: int):
-    planner_db.delete_note(note_id)
-    return {"status": "ok"}
-
-
-@app.get("/sketches")
-def get_sketches():
-    return {"sketches": planner_db.list_sketches()}
-
-
-@app.post("/sketches")
-def post_sketch(request: SketchCreateRequest):
-    return planner_db.create_sketch(request.width, request.height)
-
-
-@app.patch("/sketches/{sketch_id}")
-def patch_sketch(sketch_id: int, request: SketchUpdateRequest):
-    planner_db.update_sketch(sketch_id, strokes=request.strokes, title=request.title)
-    return {"status": "ok"}
-
-
-@app.delete("/sketches/{sketch_id}")
-def remove_sketch(sketch_id: int):
-    planner_db.delete_sketch(sketch_id)
-    return {"status": "ok"}
 
 
 class UploadResponse(BaseModel):
