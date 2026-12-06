@@ -122,6 +122,7 @@ Done: `TodoView.jsx` went from 1,631 to 466 lines. The parts are in `frontend/sr
 
 **13. Other large views.** Same treatment for `TodayView.jsx`, `NotesView.jsx`
 and `ChatView.jsx`, one card each.
+Done: `TodayView` 817 -> 348 lines (`components/today/`: Card, AlertsBanner, WeatherCard/WeatherHero, LocationPopover, icons, shared colours and `announceChange`), `NotesView` 793 -> 271 (`components/notes/`: NoteList, NoteEditor, VaultBar, ConfirmDeleteNote, note text helpers), `ChatView` 904 -> 833 (`components/chat/`: icons, audio type picker, MsgActionButton). The code lines are unchanged in all three (script check). ChatView is still big because nearly all of it is one component whose parts share state and the streaming loop; splitting that needs a rewrite (hooks for the stream and the recorder), which this plan doesn't do.
 
 **14. Trackers naming.** Rename `HabitsView.jsx` to `TrackersView.jsx` (file
 and component only; the `habits` view key and URL stay). Split its habit list
