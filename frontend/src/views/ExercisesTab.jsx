@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { exerciseHistory, linkExercise, unlinkExercise } from '../api/index.js';
-import { card, dim, longDate, number, outline } from './workoutStyles.js';
+import { card, cardGrid, dim, longDate, number, outline } from './workoutStyles.js';
 
 const normal = (name) => name.toLowerCase().replace(/\s+/g, ' ').trim();
 const columns = { display: 'grid', gridTemplateColumns: '1.2fr 0.6fr 1fr', columnGap: 10, fontSize: 14 };
@@ -150,6 +150,7 @@ export default function ExercisesTab({ exercises, onChange }) {
       />
       {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>}
       {shown.length === 0 && <div style={dim}>Nothing logged under that name.</div>}
+      <div style={cardGrid}>
       {shown.map((entry) => (
         <Exercise
           key={entry.name}
@@ -160,6 +161,7 @@ export default function ExercisesTab({ exercises, onChange }) {
           onLinkChange={change}
         />
       ))}
+      </div>
     </>
   );
 }

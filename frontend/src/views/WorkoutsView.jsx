@@ -8,7 +8,7 @@ import ActivityTab from './ActivityTab.jsx';
 import ChartsTab from './ChartsTab.jsx';
 import DailyTab from './DailyTab.jsx';
 import ExercisesTab from './ExercisesTab.jsx';
-import { card, dim, longDate, number, outline, solid } from './workoutStyles.js';
+import { card, cardGrid, dim, longDate, number, outline, solid } from './workoutStyles.js';
 
 const TABS = [
   ['daily', 'Daily'],
@@ -95,7 +95,7 @@ function Workout({ title, summary, sets, children }) {
 function History({ days }) {
   if (days === null) return <div style={dim}>Loading…</div>;
   if (days.length === 0) return <div style={dim}>No workouts or activities yet. Upload your spreadsheet on the Import tab, or tap + to add an activity.</div>;
-  return days.map((day) => {
+  return <div style={cardGrid}>{days.map((day) => {
     const sessions = [...new Set(day.sets.map((s) => s.session).filter(Boolean))];
     const volume = Object.entries(day.volume).map(([unit, total]) => `${number(total)} ${unit}`);
     const parts = [day.sets.length > 0 && plural(day.sets.length, 'set'), ...volume, day.activities.length > 0 && (day.activities.length === 1 ? '1 activity' : `${day.activities.length} activities`)];
@@ -115,7 +115,7 @@ function History({ days }) {
         ))}
       </Workout>
     );
-  });
+  })}</div>;
 }
 
 // Sheet warnings worth checking, with the hidden ones folded away underneath.
@@ -336,10 +336,10 @@ export default function WorkoutsView({ onOpenDrawer, active }) {
       </TopBar>
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: isMobile ? 14 : 24 }}>
         {/* The bottom padding lets the last card scroll clear of the + button. */}
-        <div style={{ maxWidth: 760, display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 88 }}>
+        <div style={{ maxWidth: 1240, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 88 }}>
           {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>}
           {/* Stays mounted so half-typed numbers aren't lost. */}
-          <div style={{ display: tab === 'daily' ? 'contents' : 'none' }}>
+          <div style={{ display: tab === 'daily' ? 'block' : 'none' }}>
             <DailyTab active={active && tab === 'daily'} focus={focus} />
           </div>
           {tab === 'history' && (
@@ -354,11 +354,11 @@ export default function WorkoutsView({ onOpenDrawer, active }) {
           {tab === 'history' && historyView === 'all' && <History days={days} />}
           {tab === 'charts' && <ChartsTab active={active} version={version} />}
           {/* Stays mounted so a half-typed entry isn't lost. */}
-          <div style={{ display: tab === 'history' && historyView === 'activities' ? 'contents' : 'none' }}>
+          <div style={{ display: tab === 'history' && historyView === 'activities' ? 'flex' : 'none', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 760, margin: '0 auto' }}>
             <ActivityTab active={active && tab === 'history' && historyView === 'activities'} version={version} onChange={refresh} />
           </div>
           {/* Stays mounted so a preview survives a look at another tab. */}
-          <div style={{ display: tab === 'import' ? 'contents' : 'none' }}>
+          <div style={{ display: tab === 'import' ? 'flex' : 'none', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 760, margin: '0 auto' }}>
             <Import onImported={refresh} />
           </div>
           {/* Stays mounted so the search is still there after a look elsewhere. */}

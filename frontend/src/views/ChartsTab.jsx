@@ -3,7 +3,7 @@ import { exerciseHistory, workoutCharts } from '../api/index.js';
 import { Bars, ChartCard, DayGrid, Line, Table, shortDate } from '../components/Charts.jsx';
 import DailyCharts from '../components/DailyCharts.jsx';
 import { minutesText } from '../lib/activities.js';
-import { dim, number, outline, solid } from './workoutStyles.js';
+import { cardGrid, dim, number, outline, solid } from './workoutStyles.js';
 
 const RANGES = [
   [4, '4 weeks'],
@@ -178,10 +178,13 @@ export default function ChartsTab({ active, version }) {
       <Toggle options={RANGES} value={weeks} onChange={setWeeks} />
       {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>}
       {!data && !error && <div style={dim}>Loading…</div>}
-      <DailyCharts active={active} weeks={weeks} />
-      {data && (
+      <div style={cardGrid}>
+        <DailyCharts active={active} weeks={weeks} />
+        {data && (
         <>
-          <DayGrid start={data.start} today={data.today} weeks={data.range} days={data.days} describe={describe} />
+          <div style={{ gridColumn: '1 / -1' }}>
+            <DayGrid start={data.start} today={data.today} weeks={data.range} days={data.days} describe={describe} />
+          </div>
           <Bars
             key={`volume-${data.range}`}
             title="Lifting volume per week (lb)"
@@ -197,7 +200,8 @@ export default function ChartsTab({ active, version }) {
           <ActivityChart data={data} />
           {data.bests.length > 0 && <Bests bests={data.bests} />}
         </>
-      )}
+        )}
+      </div>
     </>
   );
 }
