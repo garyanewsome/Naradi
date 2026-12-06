@@ -80,6 +80,7 @@ function ConfirmDeleteHabit({ habit, onCancel, onConfirm }) {
 
 export default function HabitsView({ onOpenDrawer }) {
   const [reordering, setReordering] = useState(false);
+  const [drag, setDrag] = useState(null); // {from, over} while a card is being dragged (desktop)
   const [tab, setTab] = useState('habits'); // 'habits' | 'tally'
   const [habits, setHabits] = useState([]);
   const [showForm, setShowForm] = useState(false);
@@ -117,10 +118,15 @@ export default function HabitsView({ onOpenDrawer }) {
   }
 
   async function handleMove(index, step) {
-    const next = [...habits];
     const target = index + step;
-    if (target < 0 || target >= next.length) return;
-    [next[index], next[target]] = [next[target], next[index]];
+    if (target < 0 || target >= habits.length) return;
+    await moveTo(index, target);
+  }
+
+  async function moveTo(from, to) {
+    if (from === to) return;
+    const next = [...habits];
+    next.splice(to, 0, next.splice(from, 1)[0]);
     setHabits(next);
     await setHabitOrder(next.map((h) => h.id));
     refresh();
@@ -197,7 +203,25 @@ export default function HabitsView({ onOpenDrawer }) {
           return (
           <div
             key={h.id}
+            draggable={!isMobile}
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = 'move';
+              setDrag({ from: index, over: index });
+            }}
+            onDragOver={(e) => {
+              if (!drag) return;
+              e.preventDefault();
+              if (drag.over !== index) setDrag({ ...drag, over: index });
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (drag) moveTo(drag.from, index);
+              setDrag(null);
+            }}
+            onDragEnd={() => setDrag(null)}
             style={{
+              opacity: drag?.from === index ? 0.4 : 1,
+              outline: drag && drag.over === index && drag.from !== index ? '2px dashed var(--accent)' : 'none',
               background: lit ? 'var(--accent-wash)' : 'var(--panel)',
               border: lit ? '1px solid var(--accent-glow)' : '1px solid var(--border)',
               borderRadius: 12,

@@ -551,6 +551,7 @@ export async function listTallies() {
   return (await res.json()).tallies;
 }
 export const createTally = (name) => habitRequest('/tallies', 'POST', { name });
+export const renameTally = (tallyId, name) => habitRequest(`/tallies/${tallyId}`, 'PATCH', { name });
 export const bumpTally = (tallyId, delta, date) => habitRequest(`/tallies/${tallyId}/bump`, 'POST', { delta, date });
 export async function deleteTally(tallyId) {
   await apiFetch(`/tallies/${tallyId}`, { method: 'DELETE' });

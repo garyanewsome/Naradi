@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { bumpTally, createTally, deleteTally, listTallies } from '../api.js';
+import { bumpTally, createTally, deleteTally, listTallies, renameTally } from '../api.js';
 import { Bars, shortDate } from './Charts.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
 
@@ -55,22 +55,56 @@ function Tile({ tally, selected, onBump, onSelect }) {
           aria-pressed={selected}
           style={{ ...small, border: '1px solid var(--accent-glow)', color: 'var(--accent)' }}
         >
-          {selected ? 'Hide' : 'Chart'}
+          {selected ? 'Hide' : 'Details'}
         </button>
       </div>
     </div>
   );
 }
 
-function Detail({ tally, onDelete }) {
+function Detail({ tally, onDelete, onRename }) {
   const isMobile = useIsMobile();
   const [confirming, setConfirming] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState(tally.name);
+  const [error, setError] = useState('');
+
+  async function handleRename(e) {
+    e.preventDefault();
+    if (!draft.trim() || draft.trim() === tally.name) return setRenaming(false);
+    try {
+      await onRename(tally, draft.trim());
+      setRenaming(false);
+      setError('');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
   const { totals } = tally;
   const points = tally.last_30_days.map((day) => ({ key: day.date, label: shortDate(day.date), value: day.count, detail: `${day.count}` }));
   return (
     <div style={{ background: 'var(--panel)', border: '1px solid var(--border)', borderRadius: 12, padding: isMobile ? '14px 16px' : '16px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <div style={{ fontSize: 15, fontWeight: 600, flex: 1, minWidth: 100 }}>{tally.name}</div>
+        {renaming ? (
+          <form onSubmit={handleRename} style={{ display: 'flex', gap: 6, flex: 1, minWidth: 160 }}>
+            <input
+              autoFocus
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              aria-label="Tally name"
+              style={{ flex: 1, minWidth: 0, background: 'var(--bg)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 8, padding: '6px 10px', fontSize: 16 }}
+            />
+            <button type="submit" style={{ ...small, background: 'var(--accent)', color: 'var(--accent-text)', border: 'none' }}>Save</button>
+            <button type="button" onClick={() => { setRenaming(false); setDraft(tally.name); setError(''); }} style={{ ...small, border: '1px solid var(--border-strong)', color: 'var(--text-dim)' }}>Cancel</button>
+          </form>
+        ) : (
+          <>
+            <div style={{ fontSize: 15, fontWeight: 600, flex: 1, minWidth: 100, overflowWrap: 'anywhere' }}>{tally.name}</div>
+            <button type="button" onClick={() => setRenaming(true)} style={{ ...small, border: '1px solid var(--accent-glow)', color: 'var(--accent)' }}>
+              Rename
+            </button>
+          </>
+        )}
         {confirming ? (
           <span style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12 }}>
             Delete with all its history?
@@ -87,6 +121,7 @@ function Detail({ tally, onDelete }) {
           </button>
         )}
       </div>
+      {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>}
       <div style={{ display: 'flex', gap: isMobile ? 18 : 32, flexWrap: 'wrap' }}>
         <Stat label="today" value={totals.today} />
         <Stat label="this week" value={totals.this_week} />
@@ -146,6 +181,11 @@ export default function TalliesPanel() {
     refresh();
   }
 
+  async function handleRename(tally, name) {
+    await renameTally(tally.id, name);
+    await refresh();
+  }
+
   async function handleDelete(tally) {
     setSelectedId(null);
     setTallies((prev) => prev.filter((t) => t.id !== tally.id));
@@ -192,7 +232,7 @@ export default function TalliesPanel() {
         <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Nothing counted yet. Add something like "Coffee", then tap its tile each time.</div>
       )}
       {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>}
-      {selected && <Detail key={selected.id} tally={selected} onDelete={handleDelete} />}
+      {selected && <Detail key={selected.id} tally={selected} onDelete={handleDelete} onRename={handleRename} />}
     </>
   );
 }

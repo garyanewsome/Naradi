@@ -127,6 +127,17 @@ def bump(tally_id: int, delta: int, on_date: date | None = None) -> int | None:
     return row["count"]
 
 
+def rename(tally_id: int, name: str) -> bool:
+    """False if the tally doesn't exist; ValueError if the name is empty or taken."""
+    name = " ".join(name.split())
+    if not name:
+        raise ValueError("Name the tally")
+    with planner_db._connect() as conn:
+        if conn.execute("SELECT 1 FROM tallies WHERE name = %s AND id <> %s", (name, tally_id)).fetchone():
+            raise ValueError(f"There's already a tally called {name}")
+        return conn.execute("UPDATE tallies SET name = %s WHERE id = %s RETURNING id", (name, tally_id)).fetchone() is not None
+
+
 def delete(tally_id: int) -> None:
     with planner_db._connect() as conn:
         conn.execute("DELETE FROM tallies WHERE id = %s", (tally_id,))
@@ -154,6 +165,17 @@ def post_bump(tally_id: int, request: BumpRequest):
     if count is None:
         raise HTTPException(status_code=404, detail="No such tally")
     return {"count": count}
+
+
+@router.patch("/tallies/{tally_id}")
+def patch_tally(tally_id: int, request: NewTallyRequest):
+    try:
+        found = rename(tally_id, request.name)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+    if not found:
+        raise HTTPException(status_code=404, detail="No such tally")
+    return {"ok": True}
 
 
 @router.delete("/tallies/{tally_id}")
