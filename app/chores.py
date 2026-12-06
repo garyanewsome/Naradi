@@ -8,7 +8,7 @@ from datetime import date
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app import planner_db
+from app.planner import core
 
 router = APIRouter()
 
@@ -25,8 +25,8 @@ class ChoreLogRequest(BaseModel):
 
 def list_chores() -> list[dict]:
     """Never done first, then longest ago."""
-    today = planner_db._today()
-    with planner_db._connect() as conn:
+    today = core._today()
+    with core._connect() as conn:
         rows = conn.execute(
             """
             SELECT c.id, c.name, c.every_days, max(l.done_date) AS last_done, count(l.done_date) AS times
@@ -56,7 +56,7 @@ def weekend_chores() -> dict:
     """What the Today page shows. Saturdays and Sundays only, so weekdays
     stay clear of house chores: chores with an interval that are due, plus
     any of those done today so a mistaken tap can be undone."""
-    today = planner_db._today()
+    today = core._today()
     shown = []
     if today.weekday() >= 5:
         shown = [
@@ -79,7 +79,7 @@ def _clean_name(conn, name: str, chore_id: int | None = None) -> str:
 
 
 def add_chore(request: ChoreRequest) -> int:
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         name = _clean_name(conn, request.name)
         return conn.execute(
             "INSERT INTO chores (name, every_days) VALUES (%s, %s) RETURNING id", (name, request.every_days)
@@ -87,7 +87,7 @@ def add_chore(request: ChoreRequest) -> int:
 
 
 def update_chore(chore_id: int, request: ChoreRequest) -> bool:
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         name = _clean_name(conn, request.name, chore_id)
         return conn.execute(
             "UPDATE chores SET name = %s, every_days = %s WHERE id = %s", (name, request.every_days, chore_id)
@@ -96,13 +96,13 @@ def update_chore(chore_id: int, request: ChoreRequest) -> bool:
 
 def delete_chore(chore_id: int) -> bool:
     """Takes the chore's history with it."""
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         return conn.execute("DELETE FROM chores WHERE id = %s", (chore_id,)).rowcount > 0
 
 
 def chore_dates(chore_id: int) -> list[str] | None:
     """Newest first; None if there's no such chore."""
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         if conn.execute("SELECT 1 FROM chores WHERE id = %s", (chore_id,)).fetchone() is None:
             return None
         rows = conn.execute(
@@ -113,11 +113,11 @@ def chore_dates(chore_id: int) -> list[str] | None:
 
 def log_chore(chore_id: int, on: date | None = None) -> bool:
     """One entry per day, so a double tap doesn't count twice."""
-    today = planner_db._today()
+    today = core._today()
     on = on or today
     if on > today:
         raise ValueError("That date is in the future")
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         if conn.execute("SELECT 1 FROM chores WHERE id = %s", (chore_id,)).fetchone() is None:
             return False
         conn.execute(
@@ -127,7 +127,7 @@ def log_chore(chore_id: int, on: date | None = None) -> bool:
 
 
 def unlog_chore(chore_id: int, on: date) -> bool:
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         return conn.execute(
             "DELETE FROM chore_logs WHERE chore_id = %s AND done_date = %s", (chore_id, on)
         ).rowcount > 0
@@ -149,7 +149,7 @@ def _found(result):
 # Every change returns the fresh list, so the page needs one round trip.
 @router.get("/chores")
 def get_chores():
-    return {"chores": list_chores(), "today": planner_db._today().isoformat()}
+    return {"chores": list_chores(), "today": core._today().isoformat()}
 
 
 @router.get("/chores/today")
@@ -193,3 +193,30 @@ def post_chore_log(chore_id: int, request: ChoreLogRequest):
 def remove_chore_log(chore_id: int, on: date):
     _found(unlog_chore(chore_id, on))
     return get_chores()
+
+
+def init_tables(conn) -> None:
+    """Creates this feature's tables (see core.table_setup_steps; never drop or
+    recreate one, only add)."""
+    # Chores (app/chores.py): never finished, so they only have a log of
+    # the days they were done.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS chores (
+            id SERIAL PRIMARY KEY,
+            name TEXT NOT NULL,
+            every_days INTEGER,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS chore_logs (
+            chore_id INTEGER NOT NULL REFERENCES chores(id) ON DELETE CASCADE,
+            done_date DATE NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            PRIMARY KEY (chore_id, done_date)
+        )
+        """
+    )

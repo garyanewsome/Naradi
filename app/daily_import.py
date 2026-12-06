@@ -13,7 +13,8 @@ from fastapi import APIRouter, HTTPException, Query
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, ValidationError
 
-from app import daily_log, daily_note, planner_db
+from app import daily_log, daily_note
+from app.planner import core
 from app.config import DAILY_NOTES_FOLDER, VAULT_KEEPER_URL
 
 router = APIRouter()
@@ -171,11 +172,11 @@ def _compare(conn, on: datetime.date, entry: dict) -> dict:
 
 
 def preview(days: int, count_old: bool = False) -> dict:
-    today = planner_db._today()
+    today = core._today()
     wanted = [today - datetime.timedelta(days=n) for n in range(days)]
     notes = fetch(wanted)
     gathered = gather(notes, count_old)
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         found = [_compare(conn, on, gathered[on]) for on in sorted(gathered, reverse=True) if on <= today]
     return {"notes": len(notes), "days": found}
 
@@ -288,7 +289,7 @@ def _auto_day(conn, on: datetime.date, entry: dict) -> tuple[bool, list[str]]:
 
 
 def auto() -> dict:
-    today = planner_db._today()
+    today = core._today()
     notes = fetch([today - datetime.timedelta(days=n) for n in range(AUTO_DAYS)])
     saved, review = [], []
     for on, entry in sorted(gather(notes).items(), reverse=True):
@@ -296,7 +297,7 @@ def auto() -> dict:
             continue
         # A transaction each, so one bad day doesn't hold back the rest.
         try:
-            with planner_db._connect() as conn:
+            with core._connect() as conn:
                 changed, notices = _auto_day(conn, on, entry)
         except ValueError as exc:
             changed, notices = False, [str(exc)]
@@ -326,7 +327,7 @@ class ImportRequest(BaseModel):
 
 def save(request: ImportRequest) -> int:
     """All or nothing. Blank values in a note never clear what's stored."""
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         for item in request.days:
             sent = {k: v for k, v in item.fields.model_dump(exclude_unset=True).items()
                     if v is not None or k == "calories_as_of"}
@@ -367,3 +368,20 @@ def post_import(request: ImportRequest):
         return {"saved": save(request)}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+def init_tables(conn) -> None:
+    """Creates this feature's tables (see core.table_setup_steps; never drop or
+    recreate one, only add)."""
+    # What the daily notes last said, so an automatic import can tell a
+    # change in a note from a correction made in Naradi.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS daily_note_seen (
+            log_date DATE NOT NULL,
+            field TEXT NOT NULL,
+            value JSONB,
+            PRIMARY KEY (log_date, field)
+        )
+        """
+    )

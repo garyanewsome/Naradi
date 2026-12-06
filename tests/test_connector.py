@@ -13,6 +13,8 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
+from app.planner import core  # noqa: E402
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "connector"))
 
 import naradi_connector
@@ -127,15 +129,14 @@ class AccessTests(unittest.TestCase):
 class SessionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from app import planner_db
+        from app.planner import core
 
-        assert planner_db.PLANNER_DB_URL == TEST_DB_URL
-        planner_db.init_planner_db()
-        cls.db = planner_db
+        assert core.PLANNER_DB_URL == TEST_DB_URL
+        core.init_planner_db()
 
     def setUp(self):
         self.wipe()
-        patcher = mock.patch.object(self.db, "_today", return_value=TODAY)
+        patcher = mock.patch.object(core, "_today", return_value=TODAY)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -143,11 +144,11 @@ class SessionTests(unittest.TestCase):
         self.wipe()
 
     def wipe(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             conn.execute("DELETE FROM lift_sets")
 
     def seed(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             for position, (on, name, weight, reps) in enumerate(
                 [("2026-11-25", "Flat Bench", 230, 7), ("2026-11-25", "Flat Bench", 200, 6), ("2026-11-25", "Dead Hang", None, 40)]
             ):

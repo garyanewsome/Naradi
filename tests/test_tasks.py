@@ -9,16 +9,10 @@ if TEST_DB_URL:
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app import planner_db
 from app.planner import core, tasks
 
 
 class PureTests(unittest.TestCase):
-    def test_planner_db_still_offers_what_moved(self):
-        for name in ("create_task", "list_tasks", "reopen_task", "find_open_tasks_by_title", "update_task",
-                     "complete_task", "delete_task"):
-            self.assertIs(getattr(planner_db, name), getattr(tasks, name), name)
-
     def test_the_router_has_the_five_task_routes(self):
         app = FastAPI()
         app.include_router(tasks.router)
@@ -33,7 +27,7 @@ class PureTests(unittest.TestCase):
 @unittest.skipUnless(TEST_DB_URL, "PLANNER_TEST_DB_URL not set")
 class DbTests(unittest.TestCase):
     def setUp(self):
-        planner_db.init_planner_db()
+        core.init_planner_db()
         with core._connect() as conn:
             conn.execute("DELETE FROM tasks")
         app = FastAPI()

@@ -8,7 +8,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from app import planner_db
+from app.planner import core
 
 router = APIRouter()
 
@@ -69,14 +69,14 @@ def _value(name: str, value):
 def save(on: datetime.date, request: DayRequest, conn=None) -> dict | None:
     """Changes the fields sent and returns the day, or None if nothing is
     left on it."""
-    if on > planner_db._today():
+    if on > core._today():
         raise ValueError("That date is in the future")
     sent = {name: _value(name, value) for name, value in request.model_dump(exclude_unset=True).items()}
     if not sent:
         raise ValueError("Nothing to save")
     if conn is not None:
         return _save(conn, on, sent)
-    with planner_db._connect() as own:
+    with core._connect() as own:
         return _save(own, on, sent)
 
 
@@ -135,11 +135,11 @@ def between(conn, start: datetime.date, end: datetime.date) -> list[dict]:
 
 
 def log(weeks: int) -> dict:
-    today = planner_db._today()
+    today = core._today()
     monday = today - datetime.timedelta(days=today.weekday())
     start = monday - datetime.timedelta(weeks=weeks - 1)
     last_monday = monday - datetime.timedelta(weeks=1)
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         rows = conn.execute(
             "SELECT * FROM daily_log WHERE log_date >= %s ORDER BY log_date DESC", (min(start, last_monday),)
         ).fetchall()
@@ -164,3 +164,38 @@ def put_daily(on: datetime.date, request: DayRequest):
         return {"day": save(on, request)}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+def init_tables(conn) -> None:
+    """Creates this feature's tables (see core.table_setup_steps; never drop or
+    recreate one, only add)."""
+    # Daily body and food numbers (app/daily_log.py). Weight is in pounds.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS daily_log (
+            log_date DATE PRIMARY KEY,
+            weight NUMERIC(6, 2),
+            burned_total INTEGER,
+            burned_active INTEGER,
+            calories_in INTEGER,
+            protein_g NUMERIC(6, 1),
+            carbs_g NUMERIC(6, 1),
+            fat_g NUMERIC(6, 1),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    # What the daily note also records (app/daily_import.py).
+    conn.execute(
+        """
+        ALTER TABLE daily_log
+            ADD COLUMN IF NOT EXISTS weight_pf NUMERIC(6, 2),
+            ADD COLUMN IF NOT EXISTS calories_partial BOOLEAN NOT NULL DEFAULT false,
+            ADD COLUMN IF NOT EXISTS weight_note TEXT,
+            ADD COLUMN IF NOT EXISTS weight_pf_note TEXT,
+            ADD COLUMN IF NOT EXISTS calories_as_of TEXT,
+            ADD COLUMN IF NOT EXISTS body_note TEXT,
+            ADD COLUMN IF NOT EXISTS gym_session TEXT,
+            ADD COLUMN IF NOT EXISTS gym_note TEXT
+        """
+    )

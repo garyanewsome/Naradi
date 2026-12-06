@@ -9,18 +9,11 @@ if TEST_DB_URL:
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app import note_export, planner_db
+from app import note_export
 from app.planner import core, notes, notes_routes, sketches
 
 
 class PureTests(unittest.TestCase):
-    def test_planner_db_still_offers_what_moved(self):
-        for name in ("list_notes", "create_note", "reorder_notes", "create_note_with_content", "search_notes_content",
-                     "list_recent_notes", "update_note", "get_note", "record_note_export", "delete_note"):
-            self.assertIs(getattr(planner_db, name), getattr(notes, name), name)
-        for name in ("list_sketches", "create_sketch", "update_sketch", "delete_sketch"):
-            self.assertIs(getattr(planner_db, name), getattr(sketches, name), name)
-
     def test_export_route_turns_refusals_and_outages_into_errors(self):
         app = FastAPI()
         app.include_router(notes_routes.router)
@@ -38,7 +31,7 @@ class PureTests(unittest.TestCase):
 @unittest.skipUnless(TEST_DB_URL, "PLANNER_TEST_DB_URL not set")
 class DbTests(unittest.TestCase):
     def setUp(self):
-        planner_db.init_planner_db()
+        core.init_planner_db()
         with core._connect() as conn:
             conn.execute("DELETE FROM notes")
             conn.execute("DELETE FROM sketches")

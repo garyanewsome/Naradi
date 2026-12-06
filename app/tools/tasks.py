@@ -1,6 +1,6 @@
 """The quadrant task board."""
 
-from app import planner_db
+from app.planner import tasks as planner_tasks
 
 
 QUADRANT_LABELS = {
@@ -12,12 +12,12 @@ QUADRANT_LABELS = {
 
 
 def add_task(title: str, quadrant: str, due_date: str | None = None) -> str:
-    task = planner_db.create_task(title, quadrant=quadrant, due_date=due_date)
+    task = planner_tasks.create_task(title, quadrant=quadrant, due_date=due_date)
     return f"Added task #{task['id']}: \"{task['title']}\" ({QUADRANT_LABELS[task['quadrant']]})."
 
 
 def list_tasks(status: str = "open") -> str:
-    tasks = planner_db.list_tasks(status=status)
+    tasks = planner_tasks.list_tasks(status=status)
     if not tasks:
         return f"No {status} tasks."
     lines = []
@@ -28,13 +28,13 @@ def list_tasks(status: str = "open") -> str:
 
 
 def complete_task(title: str) -> str:
-    matches = planner_db.find_open_tasks_by_title(title)
+    matches = planner_tasks.find_open_tasks_by_title(title)
     if not matches:
         return f"No open task matching \"{title}\" found."
     if len(matches) > 1:
         options = "\n".join(f"#{m['id']} {m['title']}" for m in matches)
         return f"Multiple open tasks match \"{title}\" — which one?\n{options}"
-    planner_db.complete_task(matches[0]["id"])
+    planner_tasks.complete_task(matches[0]["id"])
     return f"Marked \"{matches[0]['title']}\" done."
 
 

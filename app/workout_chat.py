@@ -5,7 +5,8 @@ words the answer."""
 import re
 from datetime import date, timedelta
 
-from app import activities, chat_hooks, planner_db, workout_charts, workout_import
+from app import activities, chat_hooks, workout_charts, workout_import
+from app.planner import core
 
 # Words that don't narrow down which exercise or activity is meant.
 _GENERAL = {"workout", "exercise", "activity", "activities", "lift", "lifting", "all"}
@@ -57,7 +58,7 @@ def _same(a: str, b: str) -> bool:
 
 
 def _day(on: date) -> str:
-    ago = (planner_db._today() - on).days
+    ago = (core._today() - on).days
     when = "today" if ago == 0 else "yesterday" if ago == 1 else f"{ago} days ago"
     return f"{on:%A %B %-d, %Y} ({when})"
 
@@ -140,7 +141,7 @@ def lifts(exercise: str | None = None) -> str:
         return text
 
     # Nothing named: the last few gym days, then every personal best.
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         rows = conn.execute(
             """
             SELECT s.workout_date, s.exercise, w.session_name AS session
@@ -208,7 +209,7 @@ def _total(rows: list[dict]) -> str:
 
 
 def activity_totals(activity: str | None = None, period: str | None = None) -> str:
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         logged = activities.entries(conn)
     if not logged:
         return "No activities have been logged yet."
@@ -221,7 +222,7 @@ def activity_totals(activity: str | None = None, period: str | None = None) -> s
             return (f"No logged activity matches \"{wanted}\". Don't guess any numbers. "
                     f"Logged activities: {', '.join(names)}.")
     rows = [r for r in logged if r["activity"] in chosen]
-    today = planner_db._today()
+    today = core._today()
     spans = periods(today)
     show = ["this week", "last week", "this month", "last month"]
     asked = (period or "").strip()
@@ -251,7 +252,7 @@ def mentions(text: str) -> bool:
     name, or its only word."""
     said = _words(text)
     names = [e["name"] for e in workout_import.list_exercises()]
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         names += [r["activity"] for r in conn.execute("SELECT DISTINCT activity FROM activities").fetchall()]
     for name in names:
         words = _words(name)

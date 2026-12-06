@@ -6,7 +6,7 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
-from app import planner_db
+from app.planner import core
 from app.planner.trackers import tallies
 
 TODAY = date(2026, 12, 9)  # a Wednesday
@@ -28,8 +28,8 @@ class PureTests(unittest.TestCase):
 @unittest.skipUnless(TEST_DB_URL, "needs PLANNER_TEST_DB_URL")
 class DbTests(unittest.TestCase):
     def setUp(self):
-        planner_db.init_planner_db()
-        with planner_db._connect() as conn:
+        core.init_planner_db()
+        with core._connect() as conn:
             conn.execute("DELETE FROM tallies")
 
     def test_bump_floor_and_delete(self):
@@ -39,7 +39,7 @@ class DbTests(unittest.TestCase):
         self.assertEqual(tallies.bump(tid, -5), 0)
         self.assertEqual(tallies.bump(tid, -1), 0)
         with self.assertRaises(ValueError):
-            tallies.bump(tid, 1, planner_db._today() + timedelta(days=1))
+            tallies.bump(tid, 1, core._today() + timedelta(days=1))
         with self.assertRaises(ValueError):
             tallies.create("  coffee".replace("coffee", "Coffee"))
         self.assertIsNone(tallies.bump(tid + 999, 1))

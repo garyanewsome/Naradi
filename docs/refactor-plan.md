@@ -39,9 +39,8 @@ frontend/src/
   views/ + components/   # big views broken into components
 ```
 
-`planner_db.py` stays as a thin facade that re-exports the moved functions, so
-existing callers (`planner_db.get_setting(...)`) keep working during the move.
-The facade is deleted in the last card, once nothing imports through it.
+`planner_db.py` stayed as a thin facade that re-exported the moved functions
+while the cards ran; card 10 deleted it.
 
 ## Rules for every card
 
@@ -109,6 +108,7 @@ Done: `openpyxl` is imported inside `workout_sheet.parse` and `tone_analysis` (n
 
 **10. Remove the facade.** Point every caller at the new modules, delete
 `planner_db.py`, and update tests and docs.
+Done: `planner_db.py` is deleted. Every caller now uses the module that owns the thing (`core` for the connection, today's date and `init_planner_db`; `settings`, `notes`, `tasks`, `todo` and the habit module imported as `planner_*` aliases where a local name would clash). The tables that were still in `planner_db._init_remaining_tables` moved to an `init_tables` in the feature that uses them (daily_log, daily_import, workout_import, vault_tasks, workouts, activities, chores, recap, entertainment) and `core.table_setup_steps` lists them in the order they always ran. Checked against main: the fresh schema is identical (27 tables) and starting an existing database changes nothing. The old "everything on planner_db still exists" test became a check that every `core.<name>` and `planner_*.<name>` reference is real, which is the kind of mistake that broke the recap earlier.
 
 **11. Frontend api split.** Split `frontend/src/api.js` into
 `frontend/src/api/` by domain with an `index.js` that re-exports, so no import

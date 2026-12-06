@@ -6,7 +6,8 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Query
 
-from app import activities, planner_db, workout_import
+from app import activities, workout_import
+from app.planner import core
 
 router = APIRouter()
 
@@ -49,11 +50,11 @@ def personal_bests(conn) -> list[dict]:
 
 def charts(weeks: int) -> dict:
     """The last `weeks` weeks, ending with the one in progress."""
-    today = planner_db._today()
+    today = core._today()
     start = _monday(today) - timedelta(weeks=weeks - 1)
     # Through tomorrow: the log accepts a date one day ahead.
     end = today + timedelta(days=1)
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         sets = conn.execute(
             """
             SELECT workout_date, weight::float8 AS weight, weight_unit AS unit, reps

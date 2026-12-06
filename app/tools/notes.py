@@ -1,6 +1,6 @@
 """Scratch notes (the app's own quick notes, not the vault)."""
 
-from app import planner_db
+from app.planner import notes as planner_notes
 
 
 def _note_title(content: str) -> str:
@@ -9,19 +9,19 @@ def _note_title(content: str) -> str:
 
 
 def add_scratch_note(content: str) -> str:
-    planner_db.create_note_with_content(content)
+    planner_notes.create_note_with_content(content)
     return f"Saved note: \"{_note_title(content)}\"."
 
 
 def search_scratch_notes(query: str) -> str:
-    matches = planner_db.search_notes_content(query)
+    matches = planner_notes.search_notes_content(query)
     if not matches:
         return "No matching notes found."
     return "\n".join(f"- {_note_title(m['content'])}" for m in matches)
 
 
 def list_recent_scratch_notes() -> str:
-    notes = planner_db.list_recent_notes(limit=10)
+    notes = planner_notes.list_recent_notes(limit=10)
     if not notes:
         return "No notes yet."
     return "\n".join(f"- {_note_title(n['content'])}" for n in notes)
@@ -33,7 +33,7 @@ def save_scratch_note_to_vault(query: str, folder: str | None = None) -> str:
     # sees note ids; if the words match several notes, ask rather than guess.
     from app import note_export
 
-    matches = planner_db.search_notes_content(query)
+    matches = planner_notes.search_notes_content(query)
     if not matches:
         return f"No scratch note matches \"{query}\"."
     if len(matches) > 1:

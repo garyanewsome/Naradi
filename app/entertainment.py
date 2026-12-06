@@ -12,7 +12,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app import planner_db
+from app.planner import core
 from app.config import ENTERTAINMENT_NOTE, VAULT_KEEPER_URL
 
 router = APIRouter()
@@ -83,8 +83,8 @@ def _insert(conn, values: dict) -> None:
 
 
 def list_entries() -> dict:
-    today = planner_db._today()
-    with planner_db._connect() as conn:
+    today = core._today()
+    with core._connect() as conn:
         # id order keeps an imported series in the order the note had it.
         rows = conn.execute(f"SELECT id, {', '.join(FIELDS)} FROM entertainment ORDER BY id").fetchall()
     entries = []
@@ -99,7 +99,7 @@ def list_entries() -> dict:
 
 def add(entry: Entry) -> None:
     values = _clean(entry)
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         _lock(conn)
         if _key(values["title"], values["kind"]) in _existing(conn):
             raise ValueError(f"{values['title']} is already on your list")
@@ -109,7 +109,7 @@ def add(entry: Entry) -> None:
 
 def update(entry_id: int, entry: Entry) -> bool:
     values = _clean(entry)
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         _lock(conn)
         if _existing(conn).get(_key(values["title"], values["kind"]), entry_id) != entry_id:
             raise ValueError(f"{values['title']} is already on your list")
@@ -123,7 +123,7 @@ def update(entry_id: int, entry: Entry) -> bool:
 
 
 def delete(entry_id: int) -> bool:
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         found = conn.execute("DELETE FROM entertainment WHERE id = %s", (entry_id,)).rowcount > 0
     _changed.set()
     return found
@@ -273,3 +273,46 @@ def put_entry(entry_id: int, entry: Entry):
 def remove_entry(entry_id: int):
     _found(delete(entry_id))
     return _page()
+
+
+def init_tables(conn) -> None:
+    """Creates this feature's tables (see core.table_setup_steps; never drop or
+    recreate one, only add)."""
+    # TV and movies (app/entertainment.py).
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS entertainment (
+            id SERIAL PRIMARY KEY,
+            title TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('tv', 'movie')),
+            group_name TEXT,
+            status TEXT NOT NULL CHECK (status IN ('want', 'watching', 'waiting', 'paused', 'done')),
+            season INTEGER,
+            episode INTEGER,
+            return_date DATE,
+            where_to_watch TEXT,
+            note TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    # "Recommended": things others suggested, kept apart from what was
+    # logged by choice. Widens the status check; no rows are touched.
+    conn.execute("ALTER TABLE entertainment ADD COLUMN IF NOT EXISTS recommended_by TEXT")
+    allowed = conn.execute(
+        """
+        SELECT pg_get_constraintdef(oid) AS rule FROM pg_constraint
+        WHERE conrelid = 'entertainment'::regclass AND conname = 'entertainment_status_check'
+        """
+    ).fetchone()
+    if allowed is None or "recommended" not in allowed["rule"]:
+        # One statement, so there is no moment without a check.
+        conn.execute(
+            """
+            ALTER TABLE entertainment
+                DROP CONSTRAINT IF EXISTS entertainment_status_check,
+                ADD CONSTRAINT entertainment_status_check
+                    CHECK (status IN ('recommended', 'want', 'watching', 'waiting', 'paused', 'done'))
+            """
+        )

@@ -5,6 +5,8 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
+from app.planner import core  # noqa: E402
+
 
 @unittest.skipUnless(TEST_DB_URL, "PLANNER_TEST_DB_URL not set")
 class ActivityTests(unittest.TestCase):
@@ -13,18 +15,18 @@ class ActivityTests(unittest.TestCase):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from app import activities, planner_db, workouts
+        from app import activities, workouts
+        from app.planner import core
 
-        assert planner_db.PLANNER_DB_URL == TEST_DB_URL
-        planner_db.init_planner_db()
-        cls.db = planner_db
+        assert core.PLANNER_DB_URL == TEST_DB_URL
+        core.init_planner_db()
         app = FastAPI()
         app.include_router(activities.router)
         app.include_router(workouts.router)
         cls.client = TestClient(app)
 
     def setUp(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             for table in ("lift_sets", "activities", "walks", "workout_pastes"):
                 conn.execute(f"DELETE FROM {table}")
 
@@ -100,7 +102,7 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual([a["activity"] for a in day["activities"]], ["Work walk"])
 
     def test_old_walks_copy_over_once(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             conn.execute("DROP TABLE activities")  # only ever the throwaway test database
             paste = conn.execute("INSERT INTO workout_pastes (raw_text) VALUES ('x') RETURNING id").fetchone()["id"]
             conn.execute(
@@ -108,11 +110,11 @@ class ActivityTests(unittest.TestCase):
                 "VALUES (%s, '2020-01-01', 1, 'pad', 600)",
                 (paste,),
             )
-        self.db.init_planner_db()
+        core.init_planner_db()
         [entry] = self.listing()["entries"]
         self.assertEqual((entry["activity"], entry["duration_seconds"]), ("pad", 600))
         self.client.delete(f"/activities/{entry['id']}")
-        self.db.init_planner_db()
+        core.init_planner_db()
         self.assertEqual(self.listing()["entries"], [])
 
 

@@ -17,7 +17,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from psycopg.types.json import Jsonb
 
-from app import planner_db, recap_facts
+from app import recap_facts
 from app.planner import core
 from app.config import CHAT_MODEL, OLLAMA_HOST, OLLAMA_NUM_CTX, RECAP_FOLDER, VAULT_KEEPER_URL
 
@@ -258,12 +258,12 @@ def _public(row) -> dict | None:
 
 
 def get(week_start: date) -> dict | None:
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         return _public(conn.execute("SELECT * FROM recaps WHERE week_start = %s", (week_start,)).fetchone())
 
 
 def latest() -> dict | None:
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         return _public(conn.execute("SELECT * FROM recaps ORDER BY week_start DESC LIMIT 1").fetchone())
 
 
@@ -271,7 +271,7 @@ def generate(week_start: date) -> dict:
     """Builds (or rebuilds) a week's recap. Doesn't touch the vault."""
     facts = recap_facts.week_facts(week_start)
     summary = summarize(facts)
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         conn.execute(
             """
             INSERT INTO recaps (week_start, facts, summary, markdown) VALUES (%s, %s, %s, %s)
@@ -310,7 +310,7 @@ def save_to_vault(week_start: date) -> dict:
     except Exception as exc:
         logger.warning("Saving the recap to the vault failed: %s", exc)
         error = f"The vault couldn't be reached ({type(exc).__name__})"
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         if path:
             conn.execute(
                 "UPDATE recaps SET vault_path = %s, vault_markdown = %s, vault_error = NULL WHERE week_start = %s",
@@ -357,7 +357,7 @@ def get_latest():
 @router.post("/recaps/{week_start}")
 def post_recap(week_start: date):
     """Rebuild a week's recap with whatever has been logged since."""
-    if week_start.weekday() != 6 or week_start > planner_db._today():
+    if week_start.weekday() != 6 or week_start > core._today():
         raise HTTPException(status_code=400, detail="A week is named by a Sunday that has started")
     with _lock:
         return {"recap": generate(week_start)}
@@ -370,3 +370,38 @@ def post_recap_to_vault(week_start: date):
             return {"recap": save_to_vault(week_start)}
         except LookupError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
+
+
+def init_tables(conn) -> None:
+    """Creates this feature's tables (see core.table_setup_steps; never drop or
+    recreate one, only add)."""
+    # Weekly recaps (app/recap.py). vault_markdown is what the vault note
+    # holds, to tell when the recap has been updated since.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS recaps (
+            week_start DATE PRIMARY KEY,
+            facts JSONB NOT NULL,
+            summary TEXT,
+            markdown TEXT NOT NULL,
+            generated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            vault_path TEXT,
+            vault_markdown TEXT,
+            vault_error TEXT
+        )
+        """
+    )
+    # Saved vault paths follow the notes: recaps moved under "01 Hermes"
+    # (2026-11-26), and that folder became "01 Naradi" with the rename.
+    conn.execute(
+        """
+        UPDATE recaps SET vault_path = replace(vault_path, '40 Personal/Weekly Recaps/', '01 Naradi/Weekly Recaps/')
+        WHERE vault_path LIKE '40 Personal/Weekly Recaps/%'
+        """
+    )
+    conn.execute(
+        """
+        UPDATE recaps SET vault_path = '01 Naradi/' || substr(vault_path, length('01 Hermes/') + 1)
+        WHERE vault_path LIKE '01 Hermes/%'
+        """
+    )

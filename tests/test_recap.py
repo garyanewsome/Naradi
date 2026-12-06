@@ -8,6 +8,8 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
+from app.planner import core  # noqa: E402
+
 from app import recap
 
 EASTERN = ZoneInfo("America/New_York")
@@ -63,18 +65,17 @@ class RecapTests(unittest.TestCase):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from app import planner_db
+        from app.planner import core
 
-        assert planner_db.PLANNER_DB_URL == TEST_DB_URL
-        planner_db.init_planner_db()
-        cls.db = planner_db
+        assert core.PLANNER_DB_URL == TEST_DB_URL
+        core.init_planner_db()
         app = FastAPI()
         app.include_router(recap.router)
         cls.client = TestClient(app)
 
     def setUp(self):
         self.wipe()
-        for target, value in ((self.db, ("_today", TODAY)), (recap, ("summarize", "A steady week."))):
+        for target, value in ((core, ("_today", TODAY)), (recap, ("summarize", "A steady week."))):
             patcher = mock.patch.object(target, value[0], return_value=value[1])
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -83,12 +84,12 @@ class RecapTests(unittest.TestCase):
         self.wipe()
 
     def wipe(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             for table in TABLES:
                 conn.execute(f"DELETE FROM {table}")
 
     def sql(self, query, *params):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             cursor = conn.execute(query, params)
             return cursor.fetchone() if cursor.description else None
 

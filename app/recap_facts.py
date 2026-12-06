@@ -3,7 +3,8 @@ worked out here, in code."""
 
 from datetime import date, timedelta
 
-from app import chores, daily_log, planner_db, workout_charts, workout_import
+from app import chores, daily_log, workout_charts, workout_import
+from app.planner import core
 from app.config import APP_TIMEZONE
 
 
@@ -61,11 +62,11 @@ def _new_bests(conn, start: date, end: date) -> list[dict]:
 
 def week_facts(week_start: date) -> dict:
     """`week_start` is a Sunday (weeks run Sunday to Saturday here). "Slipping" is as things stand today."""
-    today = planner_db._today()
+    today = core._today()
     end = week_start + timedelta(days=6)
     previous = week_start - timedelta(weeks=1)
     next_start, next_end = end + timedelta(days=1), end + timedelta(days=7)
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         def rows(query, **params):
             return [dict(r) for r in conn.execute(query, {"tz": APP_TIMEZONE, **params}).fetchall()]
 

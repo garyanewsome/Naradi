@@ -7,6 +7,8 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
+from app.planner import core  # noqa: E402
+
 
 @unittest.skipUnless(TEST_DB_URL, "PLANNER_TEST_DB_URL not set")
 class ChoreTests(unittest.TestCase):
@@ -15,20 +17,20 @@ class ChoreTests(unittest.TestCase):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from app import chores, planner_db
+        from app import chores
+        from app.planner import core
 
-        assert planner_db.PLANNER_DB_URL == TEST_DB_URL
-        planner_db.init_planner_db()
-        planner_db.init_planner_db()
-        cls.db = planner_db
+        assert core.PLANNER_DB_URL == TEST_DB_URL
+        core.init_planner_db()
+        core.init_planner_db()
         app = FastAPI()
         app.include_router(chores.router)
         cls.client = TestClient(app)
 
     def setUp(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             conn.execute("DELETE FROM chores")
-        self.today = self.db._today()
+        self.today = core._today()
 
     tearDown = setUp
 
@@ -93,7 +95,7 @@ class ChoreTests(unittest.TestCase):
         self.assertFalse(self.only()["due"])
 
     def on_today(self, day):
-        with mock.patch.object(self.db, "_today", return_value=day):
+        with mock.patch.object(core, "_today", return_value=day):
             body = self.client.get("/chores/today").json()
         return [c["name"] for c in body["chores"]]
 
@@ -102,7 +104,7 @@ class ChoreTests(unittest.TestCase):
         for name, every in (("Due", 30), ("Fresh", 30), ("No interval", None), ("Done today", 30)):
             self.add(name, every)
         ids = {c["name"]: c["id"] for c in self.client.get("/chores").json()["chores"]}
-        with mock.patch.object(self.db, "_today", return_value=saturday):
+        with mock.patch.object(core, "_today", return_value=saturday):
             for name, ago in (("Due", 40), ("Fresh", 2), ("No interval", 400), ("Done today", 0)):
                 self.client.post(f"/chores/{ids[name]}/log", json={"date": str(saturday - timedelta(days=ago))})
         self.assertEqual(self.on_today(saturday), ["Due", "Done today"])
@@ -146,7 +148,7 @@ class ChoreTests(unittest.TestCase):
         chore_id = self.only()["id"]
         self.log(chore_id)
         self.assertEqual(self.client.delete(f"/chores/{chore_id}").json()["chores"], [])
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             self.assertEqual(conn.execute("SELECT count(*) AS n FROM chore_logs").fetchone()["n"], 0)
 
 

@@ -8,7 +8,8 @@ from datetime import date
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 
-from app import planner_db, workout_chat, workout_import, workouts
+from app import workout_chat, workout_import, workouts
+from app.planner import core
 from app.config import CONNECTOR_TOKEN
 
 PREFIX = "/connector/"
@@ -46,7 +47,7 @@ def _set(item: dict) -> str:
 def session(on: date | None = None) -> str:
     """Every set logged on a day, in order. Without a date, today's; if there
     is none, says so and gives the latest day instead."""
-    today = planner_db._today()
+    today = core._today()
     wanted = on or today
     days = [d for d in workouts.history(end=wanted) if d["sets"]]
     if not days:

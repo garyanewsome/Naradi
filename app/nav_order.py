@@ -3,7 +3,7 @@
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from app import planner_db
+from app.planner import settings as planner_settings
 
 router = APIRouter()
 
@@ -18,11 +18,11 @@ class NavOrderRequest(BaseModel):
 
 @router.get("/nav-order")
 def get_nav_order():
-    return {"order": planner_db.get_setting(_KEY, [])}
+    return {"order": planner_settings.get_setting(_KEY, [])}
 
 
 @router.put("/nav-order")
 def put_nav_order(request: NavOrderRequest):
     order = list(dict.fromkeys(key for key in request.order if 0 < len(key) <= 40))
-    planner_db.set_setting(_KEY, order)
+    planner_settings.set_setting(_KEY, order)
     return {"order": order}

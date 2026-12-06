@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Query
 
-from app import planner_db
+from app.planner import core
 from app.config import APP_TIMEZONE
 
 router = APIRouter()
@@ -54,11 +54,11 @@ def weekly(conn, start: date, weeks: int) -> list[dict]:
 
 
 def trends(weeks: int) -> dict:
-    today = planner_db._today()
+    today = core._today()
     this_week = monday_of(today)
     start = this_week - timedelta(weeks=weeks - 1)
     grid_start = this_week - timedelta(weeks=HABIT_GRID_WEEKS - 1)
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         per_week = weekly(conn, start, weeks)
         habits = conn.execute("SELECT id, name FROM habits ORDER BY lower(name)").fetchall()
         logs = conn.execute(
