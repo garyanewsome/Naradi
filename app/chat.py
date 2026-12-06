@@ -7,7 +7,8 @@ import re
 import httpx
 
 from app.config import CHAT_MODEL, CODEBASE_SEARCHER_URL, IRIS_URL, OLLAMA_HOST, OLLAMA_NUM_CTX, SYSTEM_PROMPT
-from app import audio_jobs, daily_chat, habit_chat, persona, save_guard, show_chat, workout_chat
+from app import audio_jobs, chat_hooks, persona, save_guard
+from app.chat_domains import DOMAINS
 from app.tools import TOOL_HANDLERS, select_tools, with_audio_tools
 
 MAX_TOOL_ITERATIONS = 5
@@ -208,19 +209,9 @@ async def run_chat_stream(
     typed = [m.get("content", "") for m in messages if m.get("role") == "user"]
     if audio_jobs.follow_up(typed):
         active_tools = with_audio_tools(active_tools, typed[-1])
-    show_chat.said.set(" ".join(typed[-3:]))
-    show_chat.latest.set(typed[-1] if typed else "")
-    habit_chat.latest.set(typed[-1] if typed else "")
-    habit_chat.saved.set(set())
-    audio_jobs.said.set(" ".join(typed[-3:]))
-    audio_jobs.latest.set(typed[-1] if typed else "")
-    audio_jobs.tried.set(set())
-    notes = [workout_chat.report_note(typed[-1] if typed else ""), daily_chat.report_note(typed[-1] if typed else "")]
-    try:
-        notes.append(habit_chat.report_note(typed[-1] if typed else ""))
-    except Exception:
-        # The planner database is optional for chat.
-        logger.exception("Couldn't check the message against the habits")
+    latest_typed = typed[-1] if typed else ""
+    chat_hooks.begin_turn(DOMAINS, " ".join(typed[-3:]), latest_typed)
+    notes = chat_hooks.report_notes(DOMAINS, latest_typed)
     note = " ".join(n for n in notes if n)
     if note:
         messages[0] = {**messages[0], "content": f"{messages[0]['content']} {note}"}
@@ -261,7 +252,7 @@ async def run_chat_stream(
     recent = select_tools([m.get("content", "") for m in messages[-6:]], has_attachments)
     tools = list({t["function"]["name"]: t for t in [*active_tools, *recent]}.values())
     offered = {t["function"]["name"] for t in tools}
-    habit_chat.saved.set(set())
+    chat_hooks.retry(DOMAINS)
     reply = ""
     # Without the personality: the second try is only about getting it saved.
     retry = _run_turn(save_guard.fresh_context(messages), model, think, tools, conversation_id, wrote)

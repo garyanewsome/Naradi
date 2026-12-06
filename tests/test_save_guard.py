@@ -128,7 +128,8 @@ class TurnTests(unittest.TestCase):
         with mock.patch.object(self.chat, "_stream_ollama", model), mock.patch.object(
             self.chat, "select_tools", return_value=tools
         ), mock.patch.dict(self.chat.TOOL_HANDLERS, {"add_show": add_show}), mock.patch.object(
-            self.chat.habit_chat, "report_note", return_value=None
+            # No habit note: it reads the planner database.
+            self.chat, "DOMAINS", [d for d in self.chat.DOMAINS if d.name != "the habits"]
         ):
             events = asyncio.run(go())
         text = "".join(value for kind, value in events if kind == "content")

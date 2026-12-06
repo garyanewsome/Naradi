@@ -105,6 +105,7 @@ Done: 14 files in `app/tools/` (vault, memory, image, tasks, habits, chores, wor
 missing: make `openpyxl` (and any similar heavy import) lazy where it is used.
 Replace the direct imports of domain chat modules in `chat.py` with a small
 registry. Add a test that imports `app.main` with `openpyxl` blocked.
+Done: `openpyxl` is imported inside `workout_sheet.parse` and `tone_analysis` (numpy) inside the one tool that uses it, so `app.main` starts without either (`tests/test_import_isolation.py` blocks both in a subprocess). `chat.py` no longer imports the shows, habits, workouts or daily chat modules: each exposes `HOOKS` (`app/chat_hooks.py`) and `app/chat_domains.py` lists them in order. `chat.py` still imports `audio_jobs` for its follow-up and promise checks, which are chat logic rather than per-turn state. One small change: a failing workout or daily note is now logged and skipped like the habit one always was, instead of failing the turn.
 
 **10. Remove the facade.** Point every caller at the new modules, delete
 `planner_db.py`, and update tests and docs.

@@ -5,7 +5,7 @@ words the answer."""
 import re
 from datetime import date, timedelta
 
-from app import activities, planner_db, workout_charts, workout_import
+from app import activities, chat_hooks, planner_db, workout_charts, workout_import
 
 # Words that don't narrow down which exercise or activity is meant.
 _GENERAL = {"workout", "exercise", "activity", "activities", "lift", "lifting", "all"}
@@ -259,3 +259,6 @@ def mentions(text: str) -> bool:
         if words and hits >= min(2, len(words)):
             return True
     return False
+
+
+HOOKS = chat_hooks.Hooks("the workout log", report_note=report_note)

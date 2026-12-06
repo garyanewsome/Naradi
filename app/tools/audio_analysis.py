@@ -6,7 +6,7 @@ import os
 from app.config import (
     UPLOADS_DIR,
 )
-from app import db, documents, music, tone_analysis
+from app import db, documents, music
 from app.pod_go_reference import AMPS_CLEAN, AMPS_CRUNCH, AMPS_HIGH_GAIN, CABS_COMMON, EFFECTS_SHORT
 
 
@@ -71,6 +71,8 @@ def suggest_pod_go_tone(filename: str | None = None, conversation_id: str | None
     local_path, error = _resolve_audio_attachment(filename, conversation_id)
     if error:
         return error
+    from app import tone_analysis  # numpy; only needed when a tone is analysed
+
     result = tone_analysis.analyze_tone(local_path)
     return result or (
         "Couldn't extract usable tone characteristics from that audio — it may be too short, too quiet, "

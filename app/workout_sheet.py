@@ -19,8 +19,6 @@ import io
 import re
 from datetime import date, datetime, timedelta
 
-import openpyxl
-
 MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_ROWS = 500
 MAX_COLUMNS = 400
@@ -249,6 +247,9 @@ def parse(data: bytes, today: date) -> dict:
     "skipped_tabs": [str]}."""
     if len(data) > MAX_FILE_BYTES:
         raise SheetError("That file is larger than 5 MB")
+    # Imported here so the app starts without it; only reading a sheet needs it.
+    import openpyxl
+
     try:
         book = openpyxl.load_workbook(io.BytesIO(data), data_only=True)
     except Exception as exc:
