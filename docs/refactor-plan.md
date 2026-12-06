@@ -1,0 +1,132 @@
+# Naradi refactor plan: modular monolith
+
+Goal: make Naradi easy to reason about without changing what it does. No new
+services, no new deploy targets. One FastAPI app, one Postgres, one React
+build, organized by feature instead of by layer.
+
+## Why
+
+- `app/planner_db.py` (1,384 lines) holds tasks, habits, todo, settings, notes
+  and sketches. `app/tools.py` (1,924 lines) holds every chat tool plus the
+  tool catalog. `app/main.py` has 54 routes. `TodoView.jsx` is 1,631 lines.
+- One feature spreads over shared files. Adding tallies meant editing
+  `planner_db.py`, `main.py` and `api.js`.
+- Hidden coupling: `app.main` can't import without `openpyxl` (pulled in by
+  workout import through the chat module), and `chat.py` imports the habit,
+  workout and daily chat modules directly.
+- Most DB tests skip unless `PLANNER_TEST_DB_URL` is set, so DB-touching
+  refactors currently can't be verified.
+
+## Target shape
+
+The pattern already proven by `tallies.py` and `habit_amounts.py`: a domain
+owns its tables, logic, routes and tests behind one small router.
+
+```
+app/
+  planner/
+    core.py        # _connect, _today, init_planner_db (runs each domain's init_tables in a fixed order)
+    settings.py    # get_setting / set_setting
+    sketches.py    # tables, logic, router
+    notes.py
+    tasks.py
+    trackers.py    # habits, habit amounts, tallies
+    todo.py        # lists, items, recurrence, agenda
+  tools/           # chat tools, one file per group, each registers its own tools + keywords
+  main.py          # app creation, middleware, include_router calls only
+frontend/src/
+  api/             # one file per domain, index.js re-exports everything
+  views/ + components/   # big views broken into components
+```
+
+`planner_db.py` stays as a thin facade that re-exports the moved functions, so
+existing callers (`planner_db.get_setting(...)`) keep working during the move.
+The facade is deleted in the last card, once nothing imports through it.
+
+## Rules for every card
+
+1. No behavior change. Same URLs, same JSON, same table and column names.
+2. The route snapshot test and the whole test suite pass before and after.
+3. `cd frontend && npm run build` passes.
+4. Move code, don't rewrite it. Fix a bug only if it blocks the move, and say so.
+5. Each domain's `init_tables(conn)` keeps the exact order the tables are
+   created in today (foreign keys depend on it). Never drop or recreate a
+   table (see the warning at the top of `init_planner_db`).
+6. No deploys, pushes or `sudo`. The deploy is Gary's.
+7. Cards run one at a time and each is merged before the next starts. They
+   all touch `planner_db.py` and `main.py`, so parallel branches would conflict.
+
+## Cards, in order
+
+**1. Safety net.** Add `scripts/test-db.sh` that starts a throwaway local
+Postgres (`psql` and `pg_ctl` are installed) and runs the suite with
+`PLANNER_TEST_DB_URL` set, so the DB tests actually run. Add a test that lists
+every method and path from `app.main.app` and compares it to a checked-in
+snapshot (`tests/route_snapshot.txt`). Done when the suite runs with no
+DB-test skips and the snapshot test passes.
+
+**2. Planner core and settings.** Create `app/planner/core.py` with
+`_connect`, `_today` and `init_planner_db`, which calls a list of domain
+`init_tables`. Move settings into `app/planner/settings.py`. Re-export from
+`planner_db`. Proves the pattern on the smallest piece.
+
+**3. Sketches and notes.** Move both into `app/planner/` with their routes
+from `main.py` into their own routers.
+
+**4. Trackers.** Move habits (including `habit_amounts.py` and the habit
+routes in `main.py`) and tallies into `app/planner/trackers.py`, one router.
+Habit chat stays where it is for now.
+
+**5. Tasks.** Move tasks and their routes.
+
+**6. Todo, part 1.** Lists and items CRUD, with their routes.
+
+**7. Todo, part 2.** Recurrence, completions, skip and the agenda (the
+`update_todo_item` logic is about 120 lines on its own; split it into smaller
+named functions while moving, keeping `test_todo_*` green).
+
+**8. Chat tools.** Turn `tools.py` into a `tools/` package: one file per group
+(vault, tasks, habits, chores, workouts, audio, shows, todo, notes, research,
+audio-analysis). Each file exports its tool definitions and its group keywords.
+`select_tools` and `TOOLS` assemble them. Tool names and descriptions must not
+change, because the model's tool-calling is tuned to them.
+
+**9. Decouple imports.** `app.main` must import with optional dependencies
+missing: make `openpyxl` (and any similar heavy import) lazy where it is used.
+Replace the direct imports of domain chat modules in `chat.py` with a small
+registry. Add a test that imports `app.main` with `openpyxl` blocked.
+
+**10. Remove the facade.** Point every caller at the new modules, delete
+`planner_db.py`, and update tests and docs.
+
+**11. Frontend api split.** Split `frontend/src/api.js` into
+`frontend/src/api/` by domain with an `index.js` that re-exports, so no import
+elsewhere changes. Move the shared fetch wrapper and `habitRequest` helper to
+`api/http.js` (and rename `habitRequest`, since tallies use it too).
+
+**12. TodoView.** Break `TodoView.jsx` (1,631 lines) into `ListPicker`,
+`TodoItemRow`, the add-item modal and the view itself, one file each.
+
+**13. Other large views.** Same treatment for `TodayView.jsx`, `NotesView.jsx`
+and `ChatView.jsx`, one card each.
+
+**14. Trackers naming.** Rename `HabitsView.jsx` to `TrackersView.jsx` (file
+and component only; the `habits` view key and URL stay). Split its habit list
+into `HabitsPanel` so it matches `TalliesPanel`.
+
+## Not in this plan
+
+- Separate backend services. Extract one only if it needs a different runtime,
+  failure mode or scaling (the vault-keeper, statusd and audio-scripts test).
+- Schema changes, API changes, or UI changes.
+- Tally reordering and per-day tally edits (feature work, not refactor).
+
+## Risks
+
+- **Table creation order.** Foreign keys mean order matters. Mitigation: the
+  fresh-database test (`tests/test_fresh_database.py`) plus the Postgres test
+  runner from card 1.
+- **Chat behavior drift.** The chat model is tuned to the current tool
+  descriptions. Mitigation: card 8 moves text verbatim, with a test that
+  snapshots the tool names, descriptions and parameters.
+- **Merge conflicts.** Mitigation: strictly sequential cards.
