@@ -118,6 +118,7 @@ Done: `frontend/src/api/` has `http.js` (the shared wrappers: `apiFetch`, `fetch
 
 **12. TodoView.** Break `TodoView.jsx` (1,631 lines) into `ListPicker`,
 `TodoItemRow`, the add-item modal and the view itself, one file each.
+Done: `TodoView.jsx` went from 1,631 to 466 lines. The parts are in `frontend/src/components/todo/`: `ListPicker` (with its smart-list rows), `TodoItemRow`, `AddItemModal`, `RecurrencePopover`, `MoveToListPopover`, `ConfirmDeleteList`, `AgendaView`, `icons.jsx` and `constants.js`. All 1,522 code lines are the same as before (checked by script); only the imports and `export` keywords are new.
 
 **13. Other large views.** Same treatment for `TodayView.jsx`, `NotesView.jsx`
 and `ChatView.jsx`, one card each.
