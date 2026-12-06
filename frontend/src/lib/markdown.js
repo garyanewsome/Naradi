@@ -33,7 +33,9 @@ function renderLines(lines) {
       .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1">')
       .replace(/`([^`]+)`/g, '<code>$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-      .replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, '<em>$1</em>');
+      .replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, '<em>$1</em>')
+      // _like this_, only at word edges so snake_case names stay as typed.
+      .replace(/(?<![\w_])_([^_]+)_(?![\w_])/g, '<em>$1</em>');
   }
 
   for (let i = 0; i < lines.length; i += 1) {
