@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import TopBar from '../components/TopBar.jsx';
 import ConversationSidebar from './ConversationSidebar.jsx';
-import { deleteMessage, getConversation, getModels, listConversations, uploadAttachment } from '../api.js';
+import { deleteMessage, getConversation, getModels, listConversations, uploadAttachment } from '../api/index.js';
 import { renderMarkdown } from '../lib/markdown.js';
 import useIsMobile from '../hooks/useIsMobile.js';
 

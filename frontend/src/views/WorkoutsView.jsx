@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import TopBar from '../components/TopBar.jsx';
 import AddButton from '../components/AddButton.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
-import { importWorkoutSheet, listExercises, listWorkouts, previewWorkoutSheet, setWarningDismissed } from '../api.js';
+import { importWorkoutSheet, listExercises, listWorkouts, previewWorkoutSheet, setWarningDismissed } from '../api/index.js';
 import { minutesText, paceText } from '../lib/activities.js';
 import ActivityTab from './ActivityTab.jsx';
 import ChartsTab from './ChartsTab.jsx';

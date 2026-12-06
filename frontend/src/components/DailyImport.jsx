@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { previewDailyImport, saveDailyImport } from '../api.js';
+import { previewDailyImport, saveDailyImport } from '../api/index.js';
 import { card, dim, longDate, number, outline, solid } from '../views/workoutStyles.js';
 
 const RANGES = [

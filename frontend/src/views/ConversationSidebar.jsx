@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { deleteConversation, renameConversation } from '../api.js';
+import { deleteConversation, renameConversation } from '../api/index.js';
 import useIsMobile from '../hooks/useIsMobile.js';
 
 export default function ConversationSidebar({ conversations, currentId, onSelect, onNewChat, onChanged, mobileOpen, onMobileClose }) {

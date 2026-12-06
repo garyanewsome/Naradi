@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { dailyLog } from '../api.js';
+import { dailyLog } from '../api/index.js';
 import { balanceText } from '../lib/daily.js';
 import { Line, PairLine } from './Charts.jsx';
 import { number, outline, solid } from '../views/workoutStyles.js';

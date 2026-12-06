@@ -17,7 +17,7 @@ import {
   logChore,
   unlogChore,
   weekendChores,
-} from '../api.js';
+} from '../api/index.js';
 import { DUE_COLORS, dueTone, formatDue, parseISODate, todayISO } from '../lib/dates.js';
 import { QUADRANT_BY_KEY, QUADRANTS } from '../lib/quadrants.js';
 import AmountDialog from '../components/AmountDialog.jsx';

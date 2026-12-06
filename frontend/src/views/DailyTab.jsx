@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { autoDailyImport, dailyLog, saveDay } from '../api.js';
+import { autoDailyImport, dailyLog, saveDay } from '../api/index.js';
 import { Table, shortDate } from '../components/Charts.jsx';
 import DailyImport from '../components/DailyImport.jsx';
 import { todayISO } from '../lib/dates.js';

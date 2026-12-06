@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import TopBar from '../components/TopBar.jsx';
-import { createHabit, deleteHabit, listHabits, logHabit, setHabitDay, setHabitOrder } from '../api.js';
+import { createHabit, deleteHabit, listHabits, logHabit, setHabitDay, setHabitOrder } from '../api/index.js';
 import AmountDialog from '../components/AmountDialog.jsx';
 import HabitSettings from '../components/HabitSettings.jsx';
 import { number } from './workoutStyles.js';

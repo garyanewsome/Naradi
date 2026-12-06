@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { exerciseHistory, workoutCharts } from '../api.js';
+import { exerciseHistory, workoutCharts } from '../api/index.js';
 import { Bars, ChartCard, DayGrid, Line, Table, shortDate } from '../components/Charts.jsx';
 import DailyCharts from '../components/DailyCharts.jsx';
 import { minutesText } from '../lib/activities.js';

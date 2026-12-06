@@ -14,7 +14,7 @@ import TodoView from './views/TodoView.jsx';
 import NotesView from './views/NotesView.jsx';
 import SketchView from './views/SketchView.jsx';
 import SystemView from './views/SystemView.jsx';
-import { checkAuth, pingHealth } from './api.js';
+import { checkAuth, pingHealth } from './api/index.js';
 
 const VIEWS = ['today', 'chat', 'tasks', 'todo', 'notes', 'habits', 'chores', 'workouts', 'entertainment', 'trends', 'sketch', 'settings', 'system'];
 const LAST_VIEW_KEY = 'naradi:lastView';
@@ -57,7 +57,7 @@ export default function App() {
 
   useEffect(() => {
     // .catch, not just .then: checkAuth still throws if both the request
-    // and its one retry fail (see api.js) — without this, that becomes an
+    // and its one retry fail (see api/http.js) — without this, that becomes an
     // unhandled rejection and `authenticated` never leaves null, leaving
     // the app on the blank "still checking" screen forever with no way
     // out but a manual refresh. Falling to the login screen at least gives

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import TopBar from '../components/TopBar.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
-import { listNotes, createNote, updateNote, deleteNote, reorderNotes, saveNoteToVault } from '../api.js';
+import { listNotes, createNote, updateNote, deleteNote, reorderNotes, saveNoteToVault } from '../api/index.js';
 
 const SAVE_DEBOUNCE_MS = 600;
 

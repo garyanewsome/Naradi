@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { putHabitAmount, setHabitDay } from '../api.js';
+import { putHabitAmount, setHabitDay } from '../api/index.js';
 import { card, dim, longDate, number, outline, solid } from '../views/workoutStyles.js';
 
 // Enters one day's number for a habit that counts something. `day` is what the

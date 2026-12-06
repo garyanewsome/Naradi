@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { deleteActivity, listActivities, saveActivity } from '../api.js';
+import { deleteActivity, listActivities, saveActivity } from '../api/index.js';
 import { parseISODate, todayISO } from '../lib/dates.js';
 import { groupBy, minutesText, paceText, totalsText, weekStart } from '../lib/activities.js';
 import { card, dim, longDate, number, outline, solid } from './workoutStyles.js';

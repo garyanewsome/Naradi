@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { addDays, parseISODate, toISODate } from '../lib/dates.js';
-import { getHabitHistory, setHabitDay, updateHabit } from '../api.js';
+import { getHabitHistory, setHabitDay, updateHabit } from '../api/index.js';
 import { number, outline, solid } from '../views/workoutStyles.js';
 import AmountDialog from './AmountDialog.jsx';
 import { Line } from './Charts.jsx';

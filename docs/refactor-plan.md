@@ -114,6 +114,7 @@ Done: `planner_db.py` is deleted. Every caller now uses the module that owns the
 `frontend/src/api/` by domain with an `index.js` that re-exports, so no import
 elsewhere changes. Move the shared fetch wrapper and `habitRequest` helper to
 `api/http.js` (and rename `habitRequest`, since tallies use it too).
+Done: `frontend/src/api/` has `http.js` (the shared wrappers: `apiFetch`, `fetchWithTimeout`, `failureText`, `apiRequest` which was `workoutRequest`, and `jsonRequest` which was `habitRequest`) and one file per area: auth, chat, tasks, habits, todo, system, notes, sketches, fitness, chores, trends, settings, recap, entertainment, tallies. `api/index.js` re-exports all 91 names, so named imports are untouched; only the path changed from `../api.js` to `../api/index.js` in 28 files. Everything else moved verbatim (checked by script).
 
 **12. TodoView.** Break `TodoView.jsx` (1,631 lines) into `ListPicker`,
 `TodoItemRow`, the add-item modal and the view itself, one file each.

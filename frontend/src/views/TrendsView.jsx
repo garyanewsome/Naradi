@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import TopBar from '../components/TopBar.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
-import { getTrends } from '../api.js';
+import { getTrends } from '../api/index.js';
 import { Bars, DayGrid, shortDate } from '../components/Charts.jsx';
 import { addDays } from '../lib/dates.js';
 import { dim, number, outline, solid } from './workoutStyles.js';

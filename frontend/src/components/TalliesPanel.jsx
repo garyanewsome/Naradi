@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { bumpTally, createTally, deleteTally, listTallies, renameTally } from '../api.js';
+import { bumpTally, createTally, deleteTally, listTallies, renameTally } from '../api/index.js';
 import { Bars, shortDate } from './Charts.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
 

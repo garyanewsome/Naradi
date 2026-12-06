@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { login } from '../api.js';
+import { login } from '../api/index.js';
 
 export default function LoginScreen({ onSuccess }) {
   const [password, setPassword] = useState('');

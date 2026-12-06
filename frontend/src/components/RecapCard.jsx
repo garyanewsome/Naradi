@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { latestRecap, saveRecapToVault, updateRecap } from '../api.js';
+import { latestRecap, saveRecapToVault, updateRecap } from '../api/index.js';
 import { renderMarkdown } from '../lib/markdown.js';
 import { addDays } from '../lib/dates.js';
 import { card, dim, outline } from '../views/workoutStyles.js';

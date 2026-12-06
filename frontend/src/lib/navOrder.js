@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getNavOrder, saveNavOrder } from '../api.js';
+import { getNavOrder, saveNavOrder } from '../api/index.js';
 
 // The menu order lives on the server. A copy is kept in this browser so the
 // menu is already right after a refresh, instead of drawing the default order

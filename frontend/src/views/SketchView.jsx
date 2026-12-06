@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import TopBar from '../components/TopBar.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
-import { listSketches, createSketch, updateSketch, deleteSketch } from '../api.js';
+import { listSketches, createSketch, updateSketch, deleteSketch } from '../api/index.js';
 
 const SAVE_DEBOUNCE_MS = 800;
 const CANVAS_W = 1000;

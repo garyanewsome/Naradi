@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import TopBar from '../components/TopBar.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
-import { choreHistory, deleteChore, listChores, logChore, saveChore, unlogChore } from '../api.js';
+import { choreHistory, deleteChore, listChores, logChore, saveChore, unlogChore } from '../api/index.js';
 import { card, dim, longDate, outline, solid } from './workoutStyles.js';
 
 const field = { background: 'var(--panel-2)', border: '1px solid var(--border-strong)', color: 'var(--text)', borderRadius: 8, padding: '9px 10px', fontSize: 16, width: '100%', minWidth: 0 };

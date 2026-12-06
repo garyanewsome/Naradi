@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import TopBar from '../components/TopBar.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
-import { getSystem } from '../api.js';
+import { getSystem } from '../api/index.js';
 
 const POLL_INTERVAL_MS = 15000;
 const GOOD = '#3bffa0';

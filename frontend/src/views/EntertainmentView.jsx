@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import TopBar from '../components/TopBar.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
-import { deleteEntertainment, listEntertainment, saveEntertainment } from '../api.js';
+import { deleteEntertainment, listEntertainment, saveEntertainment } from '../api/index.js';
 import { card, dim, longDate, outline, solid } from './workoutStyles.js';
 
 const STATUSES = [

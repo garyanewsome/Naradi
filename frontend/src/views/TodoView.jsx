@@ -15,7 +15,7 @@ import {
   deleteTodoItem,
   skipTodoItem,
   getTodoAgenda,
-} from '../api.js';
+} from '../api/index.js';
 
 function StarIcon() {
   return (

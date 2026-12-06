@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import TopBar from '../components/TopBar.jsx';
-import { completeTask, createTask, deleteTask, listTasks, reopenTask, updateTask } from '../api.js';
+import { completeTask, createTask, deleteTask, listTasks, reopenTask, updateTask } from '../api/index.js';
 import useIsMobile from '../hooks/useIsMobile.js';
 import DatePickerPopover from '../components/DatePickerPopover.jsx';
 import { DUE_COLORS, dueTone, formatDue } from '../lib/dates.js';

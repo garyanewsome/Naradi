@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { exerciseHistory, linkExercise, unlinkExercise } from '../api.js';
+import { exerciseHistory, linkExercise, unlinkExercise } from '../api/index.js';
 import { card, dim, longDate, number, outline } from './workoutStyles.js';
 
 const normal = (name) => name.toLowerCase().replace(/\s+/g, ' ').trim();

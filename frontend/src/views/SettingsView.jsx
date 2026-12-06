@@ -4,7 +4,7 @@ import useIsMobile from '../hooks/useIsMobile.js';
 import { ITEMS, arrange } from '../components/NavDrawer.jsx';
 import SortableList from '../components/SortableList.jsx';
 import { setNavOrder, useNavOrder } from '../lib/navOrder.js';
-import { getPersona, setPersona } from '../api.js';
+import { getPersona, setPersona } from '../api/index.js';
 import { card, dim, outline } from './workoutStyles.js';
 
 function MenuOrder({ active }) {

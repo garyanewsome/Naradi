@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { listActivities } from '../api.js';
+import { listActivities } from '../api/index.js';
 import { ActivityForm } from '../views/ActivityTab.jsx';
 import { card, dim, outline, solid } from '../views/workoutStyles.js';
 
