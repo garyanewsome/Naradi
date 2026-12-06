@@ -6,7 +6,7 @@ import re
 from contextvars import ContextVar
 from datetime import date
 
-from app import chore_chat, planner_db
+from app import chat_hooks, chore_chat, planner_db
 from app.planner.trackers import amounts as habit_amounts
 
 _NUMBER_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
@@ -232,3 +232,15 @@ def report_note(text: str) -> str | None:
         "The user seems to be saying they did something they track as a habit. If so, call log_habit now, "
         "with the number and day they gave, before replying."
     )
+
+
+def _begin_turn(said: str, newest: str) -> None:
+    latest.set(newest)
+    saved.set(set())
+
+
+def _retry() -> None:
+    saved.set(set())
+
+
+HOOKS = chat_hooks.Hooks("the habits", begin_turn=_begin_turn, retry=_retry, report_note=report_note)

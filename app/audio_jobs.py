@@ -9,6 +9,7 @@ from contextvars import ContextVar
 
 import httpx
 
+from app import chat_hooks
 from app.config import AUDIOFORGE_TOKEN, AUDIOFORGE_URL
 
 # The user's last few messages, and the latest one (set per turn by app/chat.py).
@@ -227,3 +228,12 @@ def cancel(song: str | None = None) -> str:
     except Problem as problem:
         return f"NOT CANCELLED. {problem}"
     return f"Cancelled the {_what(going[0]).lower()} of {going[0]['input']}."
+
+
+def _begin_turn(typed: str, newest: str) -> None:
+    said.set(typed)
+    latest.set(newest)
+    tried.set(set())
+
+
+HOOKS = chat_hooks.Hooks("the audio jobs", begin_turn=_begin_turn)

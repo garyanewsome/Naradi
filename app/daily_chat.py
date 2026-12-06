@@ -4,7 +4,7 @@ macros and the deficit. Code does every average and change."""
 import re
 from datetime import date, timedelta
 
-from app import chore_chat, daily_log, planner_db, workout_chat
+from app import chat_hooks, chore_chat, daily_log, planner_db, workout_chat
 
 _TREND_WEEKS = 6
 _LISTED_DAYS = 14
@@ -146,3 +146,6 @@ def numbers(period: str | None = None) -> str:
     lines += trend
     lines += ["Most recent days:", *map(_day, days[-3:])]
     return "\n".join(lines)
+
+
+HOOKS = chat_hooks.Hooks("the daily numbers", report_note=report_note)

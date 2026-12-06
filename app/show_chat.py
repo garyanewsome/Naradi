@@ -6,7 +6,7 @@ import re
 from contextvars import ContextVar
 from datetime import date
 
-from app import entertainment
+from app import chat_hooks, entertainment
 
 _NUMBERS = {w: str(n) for n, w in enumerate(
     ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"))}
@@ -283,3 +283,11 @@ def add(title: str, kind: str = "tv", status: str | None = None, season=None, ep
     place = "".join(f", {name} {n}" for name, n in (("season", season), ("watched through episode", episode)) if n)
     by = f", recommended by {who}" if who else ""
     return f"Added \"{title}\" ({'movie' if kind == 'movie' else 'TV'}), {_STATUS_WORDS[status]}{place}{by}."
+
+
+def _begin_turn(typed: str, newest: str) -> None:
+    said.set(typed)
+    latest.set(newest)
+
+
+HOOKS = chat_hooks.Hooks("the watch list", begin_turn=_begin_turn)
