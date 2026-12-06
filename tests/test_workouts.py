@@ -8,6 +8,8 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
+from app.planner import core  # noqa: E402
+
 TODAY = date(2026, 11, 26)
 
 
@@ -88,11 +90,11 @@ class StorageTests(unittest.TestCase):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from app import planner_db, workouts
+        from app import workouts
+        from app.planner import core
 
-        assert planner_db.PLANNER_DB_URL == TEST_DB_URL
-        planner_db.init_planner_db()
-        cls.db = planner_db
+        assert core.PLANNER_DB_URL == TEST_DB_URL
+        core.init_planner_db()
         app = FastAPI()
         app.include_router(workouts.router)
         cls.client = TestClient(app)
@@ -103,7 +105,7 @@ class StorageTests(unittest.TestCase):
     tearDown = setUp
 
     def wipe(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             for table in ("lift_sets", "activities", "walks", "workout_pastes"):
                 conn.execute(f"DELETE FROM {table}")
 

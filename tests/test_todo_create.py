@@ -11,25 +11,29 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
+from app.planner import todo as planner_todo  # noqa: E402
+
+from app.planner import core  # noqa: E402
+
 
 @unittest.skipUnless(TEST_DB_URL, "PLANNER_TEST_DB_URL not set")
 class TodoCreateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from app import planner_db
+        from app.planner import core
+        from app.planner import todo as planner_todo
         from app.planner import todo
 
         # Guards against app.config having been imported with the real URL.
-        assert planner_db.PLANNER_DB_URL == TEST_DB_URL
+        assert core.PLANNER_DB_URL == TEST_DB_URL
         cls.todo = todo
-        cls.db = planner_db
-        cls.db.init_planner_db()
+        core.init_planner_db()
 
     def setUp(self):
-        self.list_id = self.db.create_todo_list("create test")["id"]
+        self.list_id = planner_todo.create_todo_list("create test")["id"]
 
     def tearDown(self):
-        self.db.delete_todo_list(self.list_id)
+        planner_todo.delete_todo_list(self.list_id)
 
     def post(self, **fields):
         request = self.todo.TodoItemRequest(text="water plants", **fields)
@@ -45,7 +49,7 @@ class TodoCreateTests(unittest.TestCase):
         item = self.post(due_date="2030-01-15", recurrence_days=7)
         self.assertEqual(item["due_date"].isoformat(), "2030-01-15")
         self.assertEqual(item["recurrence_days"], 7)
-        [saved] = self.db.list_todo_items(self.list_id)
+        [saved] = planner_todo.list_todo_items(self.list_id)
         self.assertEqual(saved["due_date"].isoformat(), "2030-01-15")
 
     def test_weekdays(self):

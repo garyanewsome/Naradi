@@ -5,6 +5,8 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
+from app.planner import core  # noqa: E402
+
 
 @unittest.skipUnless(TEST_DB_URL, "PLANNER_TEST_DB_URL not set")
 class NavOrderTests(unittest.TestCase):
@@ -13,17 +15,17 @@ class NavOrderTests(unittest.TestCase):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from app import nav_order, planner_db
+        from app import nav_order
+        from app.planner import core
 
-        assert planner_db.PLANNER_DB_URL == TEST_DB_URL
-        planner_db.init_planner_db()
-        cls.db = planner_db
+        assert core.PLANNER_DB_URL == TEST_DB_URL
+        core.init_planner_db()
         app = FastAPI()
         app.include_router(nav_order.router)
         cls.client = TestClient(app)
 
     def setUp(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             conn.execute("DELETE FROM app_settings WHERE key = 'nav_order'")
 
     tearDown = setUp

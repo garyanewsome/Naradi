@@ -36,12 +36,22 @@ def table_setup_steps() -> list:
     """Each feature's `init_tables(conn)`, in the order they run. A table that
     points at another (a foreign key) must come after it. Imported here, not at
     the top, because the features import this module."""
-    from app import planner_db
+    from app import activities, chores, daily_import, daily_log, entertainment, recap, vault_tasks, workout_import, workouts
     from app.planner import notes, settings, sketches, tasks, todo, trackers
 
     return [
-        # Everything not yet moved into its own module (docs/refactor-plan.md).
-        planner_db._init_remaining_tables,
+        # The order the tables were always created in; foreign keys depend on it
+        # (lift_sets and activities point at workouts and workout_pastes,
+        # chore_logs at chores).
+        daily_log.init_tables,
+        daily_import.init_tables,
+        workout_import.init_tables,
+        vault_tasks.init_tables,
+        workouts.init_tables,
+        activities.init_tables,
+        chores.init_tables,
+        recap.init_tables,
+        entertainment.init_tables,
         settings.init_tables,
         notes.init_tables,
         sketches.init_tables,
@@ -52,9 +62,19 @@ def table_setup_steps() -> list:
 
 
 def init_planner_db() -> None:
-    # NEVER drop/recreate a table here to "handle" a schema change — see the
-    # warning in planner_db._init_remaining_tables. Everything is
-    # CREATE ... IF NOT EXISTS / ADD COLUMN IF NOT EXISTS, in one transaction.
+    # NEVER drop/recreate a table here to "handle" a schema change, no
+    # matter how early-stage this looks. An earlier version of this
+    # function did exactly that (drop tasks if it predated the quadrant
+    # column, again if it predated position) on the reasoning that no
+    # real data existed yet to lose — true the first time, false by the
+    # second: it silently deleted a real, in-use set of tasks on a
+    # routine deploy, with no backup to recover from. Any future schema
+    # change adds columns additively (ALTER TABLE ... ADD COLUMN IF NOT
+    # EXISTS, with a backfill UPDATE if existing rows need real values,
+    # never a default that discards information) and touches existing
+    # rows only to migrate their data forward, never to wipe them.
+    # Everything is CREATE ... IF NOT EXISTS / ADD COLUMN IF NOT EXISTS, in
+    # one transaction.
     with _connect() as conn:
         for step in table_setup_steps():
             step(conn)

@@ -9,6 +9,8 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
+from app.planner import core  # noqa: E402
+
 from app import daily_import, daily_note
 
 TODAY = date(2026, 11, 27)
@@ -148,11 +150,12 @@ class ImportTests(unittest.TestCase):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from app import activities, daily_log, planner_db
+        from app import activities, daily_log
+        from app.planner import core
 
-        assert planner_db.PLANNER_DB_URL == TEST_DB_URL
-        planner_db.init_planner_db()
-        cls.db, cls.activities, cls.daily_log = planner_db, activities, daily_log
+        assert core.PLANNER_DB_URL == TEST_DB_URL
+        core.init_planner_db()
+        cls.activities, cls.daily_log = activities, daily_log
         app = FastAPI()
         app.include_router(daily_log.router)
         app.include_router(daily_import.router)
@@ -160,7 +163,7 @@ class ImportTests(unittest.TestCase):
 
     def setUp(self):
         self.wipe()
-        patcher = mock.patch.object(self.db, "_today", return_value=TODAY)
+        patcher = mock.patch.object(core, "_today", return_value=TODAY)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -168,7 +171,7 @@ class ImportTests(unittest.TestCase):
         self.wipe()
 
     def wipe(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             conn.execute("DELETE FROM daily_log")
             conn.execute("DELETE FROM activities")
             conn.execute("DELETE FROM daily_note_seen")
@@ -193,7 +196,7 @@ class ImportTests(unittest.TestCase):
         return {d["date"]: d for d in self.client.get("/daily").json()["days"]}
 
     def walks(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             return [(r["duration_seconds"], r["source"]) for r in conn.execute("SELECT * FROM activities ORDER BY id")]
 
     def test_import_then_nothing_new(self):
@@ -335,7 +338,7 @@ class ImportTests(unittest.TestCase):
         notes = {TODAY: note(home="226.4", walks="- walk: 30:00 1.2mi")}
         self.auto(notes)
         self.put(weight=None)
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             conn.execute("DELETE FROM activities")
         self.assertEqual(self.auto(notes)["saved"], [])
         self.assertIsNone(self.stored()["2026-11-27"]["weight"])

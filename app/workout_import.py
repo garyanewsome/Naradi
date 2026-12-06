@@ -12,7 +12,8 @@ from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from app import planner_db, workout_sheet
+from app import workout_sheet
+from app.planner import core
 
 router = APIRouter()
 
@@ -35,7 +36,7 @@ def _aliases(conn) -> dict[str, str]:
 def list_exercises() -> list[dict]:
     """One entry per unique exercise: capitals, spacing and linked names fold
     together. Recorded names are never rewritten."""
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         aliases = _aliases(conn)
         rows = conn.execute(
             """
@@ -76,7 +77,7 @@ def best_set(sets: list[dict]) -> dict:
 def exercise_history(name: str) -> dict | None:
     """Every set of one exercise, including linked names, newest day first.
     Returns None if nothing has been logged under it."""
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         aliases = _aliases(conn)
 
         def resolved(recorded):
@@ -125,7 +126,7 @@ def link_exercise(name: str, same_as: str) -> None:
     name, same_as = " ".join(name.split()), " ".join(same_as.split())
     if not name or not same_as:
         raise ValueError("Both exercise names are needed")
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         conn.execute("SELECT pg_advisory_xact_lock(hashtext('exercise_alias'))")
         aliases = _aliases(conn)
         target = aliases.get(exercise_key(same_as), same_as)
@@ -145,7 +146,7 @@ def link_exercise(name: str, same_as: str) -> None:
 
 
 def unlink_exercise(name: str) -> bool:
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         return conn.execute(
             "DELETE FROM exercise_aliases WHERE alias_key = %s", (exercise_key(name),)
         ).rowcount > 0
@@ -228,7 +229,7 @@ def _sort_warnings(conn, result: dict) -> None:
 
 
 def set_dismissed(warning: str, dismissed: bool) -> None:
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         if dismissed:
             conn.execute(
                 "INSERT INTO sheet_warning_dismissals (warning) VALUES (%s) ON CONFLICT DO NOTHING", (warning,)
@@ -238,15 +239,15 @@ def set_dismissed(warning: str, dismissed: bool) -> None:
 
 
 def preview(data: bytes, filename: str | None, program: str | None = None) -> dict:
-    result = workout_sheet.parse(data, planner_db._today())
-    with planner_db._connect() as conn:
+    result = workout_sheet.parse(data, core._today())
+    with core._connect() as conn:
         for workout in result["workouts"]:
             workout.update(_compare(conn, workout))
         _sort_warnings(conn, result)
     known = set()
     for entry in list_exercises():
         known.update(exercise_key(v) for v in [entry["name"], *entry["variants"]])
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         known.update(_aliases(conn))
     new = {}
     for workout in result["workouts"]:
@@ -260,13 +261,13 @@ def preview(data: bytes, filename: str | None, program: str | None = None) -> di
 def save(data: bytes, filename: str | None, program: str | None = None) -> dict:
     """All or nothing: any error means nothing is written. Unchanged workouts
     are left as they are."""
-    result = workout_sheet.parse(data, planner_db._today())
+    result = workout_sheet.parse(data, core._today())
     name = _program_name(program, filename)
     if result["errors"]:
         return {**result, "program": name, "saved": False}
     columns = ", ".join(SET_COLUMNS)
     placeholders = ", ".join(["%s"] * len(SET_COLUMNS))
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         conn.execute("SELECT pg_advisory_xact_lock(hashtext('workout_save'))")
         for workout in result["workouts"]:
             workout.update(_compare(conn, workout))
@@ -376,3 +377,17 @@ def post_unlink(request: UnlinkRequest):
     if not unlink_exercise(request.name):
         raise HTTPException(status_code=404, detail="That name isn't linked")
     return {"exercises": list_exercises()}
+
+
+def init_tables(conn) -> None:
+    """Creates this feature's tables (see core.table_setup_steps; never drop or
+    recreate one, only add)."""
+    # Spreadsheet import warnings the user has dismissed, by their text.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS sheet_warning_dismissals (
+            warning TEXT PRIMARY KEY,
+            dismissed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )

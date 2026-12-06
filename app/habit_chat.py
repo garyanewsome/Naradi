@@ -6,7 +6,9 @@ import re
 from contextvars import ContextVar
 from datetime import date
 
-from app import chat_hooks, chore_chat, planner_db
+from app import chat_hooks, chore_chat
+from app.planner import core
+from app.planner.trackers import habits as planner_habits
 from app.planner.trackers import amounts as habit_amounts
 
 _NUMBER_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
@@ -135,7 +137,7 @@ def _describe(habit: dict) -> str:
 
 def log(name: str, amount=None, unit: str | None = None, when: str | None = None) -> str:
     name = " ".join((name or "").split())
-    habits = planner_db.list_habits_with_streaks()
+    habits = planner_habits.list_habits_with_streaks()
     matches = _find(name, habits) if name else []
     if len(matches) > 1:
         return (f"NOT SAVED. \"{name}\" could be any of: {', '.join(h['name'] for h in matches)}. "
@@ -157,12 +159,12 @@ def log(name: str, amount=None, unit: str | None = None, when: str | None = None
                     "they can add it, with its unit, on the Habits page; you can't create it with a number from chat, so "
                     "don't offer to.")
     try:
-        on = chore_chat.parse_when(when, planner_db._today())
-        if on > planner_db._today():
+        on = chore_chat.parse_when(when, core._today())
+        if on > core._today():
             raise ValueError("That date is in the future")
         habit = matches[0] if matches else None
         if habit is None:
-            planner_db.log_habit(name, on)
+            planner_habits.log_habit(name, on)
         else:
             key = (habit["id"], on)
             done = saved.get()
@@ -171,14 +173,14 @@ def log(name: str, amount=None, unit: str | None = None, when: str | None = None
             if amount is not None and habit["unit"]:
                 habit_amounts.log_amount(habit["id"], on, _amount(amount, unit, habit["unit"]))
             else:
-                planner_db.set_habit_log(habit["id"], on, True)
+                planner_habits.set_habit_log(habit["id"], on, True)
             if done is not None:
                 done.add(key)
     except ValueError as exc:
         return f"NOT SAVED. {exc}."
     shown = habit["name"] if habit else name
-    after = next(h for h in planner_db.list_habits_with_streaks() if h["name"] == shown)
-    day = "today" if on == planner_db._today() else f"{on:%A %B %-d}"
+    after = next(h for h in planner_habits.list_habits_with_streaks() if h["name"] == shown)
+    day = "today" if on == core._today() else f"{on:%A %B %-d}"
     reply = f"Saved the habit \"{shown}\" for {day}. {_describe(after)}"
     if after["unit"] and amount is None:
         reply += f" No number was saved. Ask how many {after['unit']} it was."
@@ -189,7 +191,7 @@ def log(name: str, amount=None, unit: str | None = None, when: str | None = None
 
 
 def status(name: str | None = None) -> str:
-    habits = planner_db.list_habits_with_streaks()
+    habits = planner_habits.list_habits_with_streaks()
     if not habits:
         return "No habits being tracked yet."
     if name:
@@ -204,7 +206,7 @@ def mentions(text: str) -> bool:
     """Whether the text uses a habit's name. For habits that count something,
     one longer word of the name is enough ("studio" for "Studio time")."""
     said = chore_chat._stems(text)
-    for habit in planner_db.list_habits_with_streaks():
+    for habit in planner_habits.list_habits_with_streaks():
         hits, words = 0, 0
         long_hit = False
         # Word length is judged before stemming ("bass" stems to "bas").

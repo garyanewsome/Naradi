@@ -7,6 +7,8 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
+from app.planner import core  # noqa: E402
+
 from app import daily_log
 
 TODAY = date(2026, 11, 27)  # a Friday
@@ -19,19 +21,18 @@ class DailyLogTests(unittest.TestCase):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from app import planner_db
+        from app.planner import core
 
-        assert planner_db.PLANNER_DB_URL == TEST_DB_URL
-        planner_db.init_planner_db()
-        planner_db.init_planner_db()
-        cls.db = planner_db
+        assert core.PLANNER_DB_URL == TEST_DB_URL
+        core.init_planner_db()
+        core.init_planner_db()
         app = FastAPI()
         app.include_router(daily_log.router)
         cls.client = TestClient(app)
 
     def setUp(self):
         self.wipe()
-        patcher = mock.patch.object(self.db, "_today", return_value=TODAY)
+        patcher = mock.patch.object(core, "_today", return_value=TODAY)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -39,7 +40,7 @@ class DailyLogTests(unittest.TestCase):
         self.wipe()
 
     def wipe(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             conn.execute("DELETE FROM daily_log")
 
     def put(self, on="2026-11-27", **fields):

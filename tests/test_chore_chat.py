@@ -6,6 +6,8 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
+from app.planner import core  # noqa: E402
+
 from app import chore_chat
 
 NAMES = ["Dust ceiling fans", "Dust shelves", "Clean dryer vent", "Descale coffee maker", "Flip mattress",
@@ -58,20 +60,21 @@ class MatchingTests(unittest.TestCase):
 class ChatActionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from app import chores, planner_db
+        from app import chores
+        from app.planner import core
 
-        assert planner_db.PLANNER_DB_URL == TEST_DB_URL
-        planner_db.init_planner_db()
-        cls.db, cls.chores = planner_db, chores
+        assert core.PLANNER_DB_URL == TEST_DB_URL
+        core.init_planner_db()
+        cls.chores = chores
 
     def setUp(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             conn.execute("DELETE FROM chores")
         chore_chat.add("Dust ceiling fans", 60)
         chore_chat.add("Dust shelves")
 
     def tearDown(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             conn.execute("DELETE FROM chores")
 
     def times(self):
@@ -87,7 +90,7 @@ class ChatActionTests(unittest.TestCase):
 
     def test_nothing_logged_when_unsure(self):
         for name, when in (("dusted", None), ("oven", None), ("fans", "a while back"),
-                           ("fans", str(self.db._today() + timedelta(days=2)))):
+                           ("fans", str(core._today() + timedelta(days=2)))):
             with self.subTest(name=name, when=when):
                 self.assertRegex(chore_chat.log(name, when), "(?i)nothing was (saved|logged)")
         self.assertEqual(set(self.times().values()), {0})

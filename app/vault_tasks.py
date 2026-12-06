@@ -7,7 +7,7 @@ to the dev backlog board in the vault instead (see DEV_TAG); it must read
 One-way and additive on purpose: it only ever creates items. Checking a
 task off in Naradi does not write back to the vault (Athenaeum's deploy key
 is read-only), and a task you complete or delete here is never re-imported
-even though its checkbox is still open in Obsidian (see planner_db's
+even though its checkbox is still open in Obsidian (see this file's
 vault_task_imports table).
 
 Run as a K8s CronJob (k8s/vault-tasks-cronjob.yaml), or by hand:
@@ -21,7 +21,8 @@ import re
 
 import httpx
 
-from app import planner_db
+from app.planner import core
+from app.planner import todo as planner_todo
 from app.config import ATHENAEUM_HOST_HEADER, ATHENAEUM_URL, VAULT_KEEPER_URL
 
 LIST_NAME = "Inbox"
@@ -64,7 +65,7 @@ def add_to_backlog(text: str) -> bool:
 
 def sync(dry_run: bool = False, extra_files: list[str] | None = None) -> dict:
     tasks = fetch_vault_tasks(extra_files or [])
-    already = planner_db.get_imported_vault_task_keys()
+    already = get_imported_vault_task_keys()
     new_all = [t for t in tasks if _task_key(t["text"]) not in already]
     dev = [t for t in new_all if DEV_TAG.search(t["text"])]
     new = [t for t in new_all if not DEV_TAG.search(t["text"])]
@@ -94,22 +95,22 @@ def sync(dry_run: bool = False, extra_files: list[str] | None = None) -> dict:
                 # goes to the Inbox as a normal task instead of being lost.
                 new.append({**task, "text": f"[dev] needs a project, e.g. 'MyProject: ...' -- {card}"})
                 dev_errors.append(f"{card[:60]}: no project prefix, sent to Inbox")
-                planner_db.record_vault_task_import(_task_key(task["text"]), None)
+                record_vault_task_import(_task_key(task["text"]), None)
                 continue
             dev_errors.append(f"{card[:60]}: {exc}")
             continue
         except httpx.HTTPError as exc:
             dev_errors.append(f"{card[:60]}: {exc}")
             continue
-        planner_db.record_vault_task_import(_task_key(task["text"]), None)
+        record_vault_task_import(_task_key(task["text"]), None)
         dev_added += 1
 
-    todo_list = planner_db.get_or_create_todo_list(LIST_NAME) if new else None
+    todo_list = planner_todo.get_or_create_todo_list(LIST_NAME) if new else None
     for task in new:
-        item = planner_db.create_todo_item(todo_list["id"], task["text"])
+        item = planner_todo.create_todo_item(todo_list["id"], task["text"])
         if task.get("due"):
-            planner_db.update_todo_item(item["id"], due_date=task["due"])
-        planner_db.record_vault_task_import(_task_key(task["text"]), item["id"])
+            planner_todo.update_todo_item(item["id"], due_date=task["due"])
+        record_vault_task_import(_task_key(task["text"]), item["id"])
     return {
         "scanned": len(tasks),
         "new": len(new),
@@ -129,3 +130,39 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
     print(sync(dry_run=args.dry_run, extra_files=args.also))
+
+
+def get_imported_vault_task_keys() -> set[str]:
+    with core._connect() as conn:
+        rows = conn.execute("SELECT task_key FROM vault_task_imports").fetchall()
+    return {row["task_key"] for row in rows}
+
+
+def record_vault_task_import(task_key: str, todo_item_id: int | None) -> None:
+    with core._connect() as conn:
+        conn.execute(
+            "INSERT INTO vault_task_imports (task_key, todo_item_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+            (task_key, todo_item_id),
+        )
+
+
+def init_tables(conn) -> None:
+    """Creates this feature's tables (see core.table_setup_steps; never drop or
+    recreate one, only add)."""
+    # Every Obsidian task the nightly import (app/vault_tasks.py) has
+    # ever brought in, keyed by a hash of its normalized text. Kept
+    # separately from todo_items on purpose: a task you complete OR
+    # delete in Naradi must never get re-imported the next night just
+    # because it's still an open checkbox in the vault, so "already
+    # imported" can't be inferred from whether the item still exists.
+    # todo_item_id is informational only — no FK, so deleting the item
+    # (or its whole list) doesn't take the tombstone with it.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS vault_task_imports (
+            task_key TEXT PRIMARY KEY,
+            todo_item_id INTEGER,
+            imported_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )

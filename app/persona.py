@@ -6,7 +6,7 @@ import logging
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from app import planner_db
+from app.planner import settings as planner_settings
 
 router = APIRouter()
 logger = logging.getLogger("naradi")
@@ -30,7 +30,7 @@ You: 12."""
 
 def enabled() -> bool:
     try:
-        return bool(planner_db.get_setting(_KEY, False))
+        return bool(planner_settings.get_setting(_KEY, False))
     except Exception:
         # The planner database is optional for chat.
         logger.exception("Couldn't read the personality setting")
@@ -52,10 +52,10 @@ class PersonaRequest(BaseModel):
 
 @router.get("/persona")
 def get_persona():
-    return {"enabled": bool(planner_db.get_setting(_KEY, False))}
+    return {"enabled": bool(planner_settings.get_setting(_KEY, False))}
 
 
 @router.put("/persona")
 def put_persona(request: PersonaRequest):
-    planner_db.set_setting(_KEY, request.enabled)
+    planner_settings.set_setting(_KEY, request.enabled)
     return {"enabled": request.enabled}

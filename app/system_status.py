@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
-from app import planner_db
+from app.planner import core
 from app.config import (
     ATHENAEUM_HOST_HEADER,
     ATHENAEUM_URL,
@@ -51,7 +51,7 @@ def _http_probe(name: str, url: str, headers: dict | None = None) -> dict:
 def _postgres_probe() -> dict:
     started = time.monotonic()
     try:
-        with planner_db._connect() as conn:
+        with core._connect() as conn:
             conn.execute("SELECT 1")
         return {"name": "Planner database", "ok": True, "ms": round((time.monotonic() - started) * 1000), "detail": "query ok"}
     except Exception as exc:

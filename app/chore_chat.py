@@ -4,7 +4,8 @@
 import re
 from datetime import date, timedelta
 
-from app import chores, planner_db
+from app import chores
+from app.planner import core
 
 _WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 # Words that say nothing about which chore it is.
@@ -118,7 +119,7 @@ def log(name: str, when: str | None = None) -> str:
     if chore is None:
         return problem
     try:
-        on = parse_when(when, planner_db._today())
+        on = parse_when(when, core._today())
         chores.log_chore(chore["id"], on)
     except ValueError as exc:
         return f"{exc}. Nothing was logged."

@@ -1,6 +1,6 @@
 """Weather for the Today page, from Open-Meteo (free, no API key).
 
-The location is a setting (planner_db app_settings), defaulting to Latrobe,
+The location is a setting (the app_settings table), defaulting to Latrobe,
 PA. Forecasts are cached in-process for a few minutes so the page never
 waits on, or hammers, the upstream API; if a refresh fails the last good
 forecast is served instead of an error.
@@ -10,7 +10,7 @@ import time
 
 import httpx
 
-from app import planner_db
+from app.planner import settings as planner_settings
 
 DEFAULT_LOCATION = {"name": "Latrobe, PA", "latitude": 40.32118, "longitude": -79.37948}
 SETTING_KEY = "weather_location"
@@ -61,7 +61,7 @@ def _describe(code: int | None) -> dict:
 
 
 def get_location() -> dict:
-    saved = planner_db.get_setting(SETTING_KEY)
+    saved = planner_settings.get_setting(SETTING_KEY)
     if isinstance(saved, dict) and {"name", "latitude", "longitude"} <= saved.keys():
         return saved
     return DEFAULT_LOCATION
@@ -69,7 +69,7 @@ def get_location() -> dict:
 
 def set_location(name: str, latitude: float, longitude: float) -> dict:
     location = {"name": name.strip(), "latitude": float(latitude), "longitude": float(longitude)}
-    planner_db.set_setting(SETTING_KEY, location)
+    planner_settings.set_setting(SETTING_KEY, location)
     return location
 
 

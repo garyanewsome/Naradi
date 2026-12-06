@@ -1,6 +1,6 @@
 """Todo lists."""
 
-from app import planner_db
+from app.planner import todo as planner_todo
 
 
 _WEEKDAY_NAMES = {1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday", 5: "Friday", 6: "Saturday", 7: "Sunday"}
@@ -12,8 +12,8 @@ def add_todo_item(
     recurrence_days: int | None = None,
     recurrence_weekdays: str | None = None,
 ) -> str:
-    todo_list = planner_db.get_or_create_todo_list(list_name or "General")
-    item = planner_db.create_todo_item(
+    todo_list = planner_todo.get_or_create_todo_list(list_name or "General")
+    item = planner_todo.create_todo_item(
         todo_list["id"], text, recurrence_days=recurrence_days, recurrence_weekdays=recurrence_weekdays
     )
     if recurrence_days:
@@ -34,16 +34,16 @@ def _format_todo_item(item: dict, with_list: bool) -> str:
 
 def list_todo_items(list_name: str | None = None) -> str:
     if list_name:
-        todo_list = planner_db.find_todo_list_by_name(list_name)
+        todo_list = planner_todo.find_todo_list_by_name(list_name)
         if not todo_list:
             return f"No todo list matching \"{list_name}\" found."
-        items = [i for i in planner_db.list_todo_items(todo_list["id"]) if not i["done"]]
+        items = [i for i in planner_todo.list_todo_items(todo_list["id"]) if not i["done"]]
         if not items:
             return f"Nothing open on \"{todo_list['name']}\"."
         lines = [_format_todo_item({**i, "list_name": todo_list["name"]}, with_list=False) for i in items]
         return f"\"{todo_list['name']}\":\n" + "\n".join(f"- {line}" for line in lines)
 
-    items = planner_db.list_all_open_todo_items()
+    items = planner_todo.list_all_open_todo_items()
     if not items:
         return "Nothing on any todo list."
     return "\n".join(f"- {_format_todo_item(i, with_list=True)}" for i in items)
@@ -52,18 +52,18 @@ def list_todo_items(list_name: str | None = None) -> str:
 def complete_todo_item(text: str, list_name: str | None = None) -> str:
     list_id = None
     if list_name:
-        todo_list = planner_db.find_todo_list_by_name(list_name)
+        todo_list = planner_todo.find_todo_list_by_name(list_name)
         if not todo_list:
             return f"No todo list matching \"{list_name}\" found."
         list_id = todo_list["id"]
 
-    matches = planner_db.find_open_todo_items_by_text(text, list_id=list_id)
+    matches = planner_todo.find_open_todo_items_by_text(text, list_id=list_id)
     if not matches:
         return f"No open item matching \"{text}\" found."
     if len(matches) > 1:
         options = "\n".join(f"- {m['text']} [{m['list_name']}]" for m in matches)
         return f"Multiple items match \"{text}\" — which one?\n{options}"
-    updated = planner_db.update_todo_item(matches[0]["id"], done=True)
+    updated = planner_todo.update_todo_item(matches[0]["id"], done=True)
     # A recurring item doesn't stay checked off — it's reset to open with
     # the next due date. Say so, rather than a flat "checked off" that
     # would misleadingly suggest it's gone from the list for good.

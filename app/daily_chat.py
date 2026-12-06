@@ -4,7 +4,8 @@ macros and the deficit. Code does every average and change."""
 import re
 from datetime import date, timedelta
 
-from app import chat_hooks, chore_chat, daily_log, planner_db, workout_chat
+from app import chat_hooks, chore_chat, daily_log, workout_chat
+from app.planner import core
 
 _TREND_WEEKS = 6
 _LISTED_DAYS = 14
@@ -33,7 +34,7 @@ def _n(value: float) -> str:
 
 def _day_name(iso: str) -> str:
     on = date.fromisoformat(iso)
-    ago = (planner_db._today() - on).days
+    ago = (core._today() - on).days
     near = " (today)" if ago == 0 else " (yesterday)" if ago == 1 else ""
     return f"{on:%A %B %-d}{near}"
 
@@ -97,11 +98,11 @@ def _range(period: str, today: date) -> tuple[date, date] | None:
 
 
 def numbers(period: str | None = None) -> str:
-    today = planner_db._today()
+    today = core._today()
     monday = today - timedelta(days=today.weekday())
     asked = " ".join((period or "").split())
     span = _range(asked, today) if asked else None
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         days = daily_log.between(conn, date(2000, 1, 1), today)
     if not days:
         return "Nothing is in the daily log yet. Opening Fitness, Daily imports the daily notes."

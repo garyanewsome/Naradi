@@ -15,7 +15,8 @@ from datetime import date
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app import activities, planner_db, workout_parser
+from app import activities, workout_parser
+from app.planner import core
 
 router = APIRouter()
 
@@ -47,8 +48,8 @@ def _sheet_conflicts(conn, result: dict) -> list[dict]:
 
 def preview(text: str) -> dict:
     """Parses without saving, and says what saving would replace."""
-    result = workout_parser.parse(text, planner_db._today())
-    with planner_db._connect() as conn:
+    result = workout_parser.parse(text, core._today())
+    with core._connect() as conn:
         result["errors"] += _sheet_conflicts(conn, result)
         for day in result["days"]:
             existing = _existing_counts(conn, day["date"])
@@ -61,10 +62,10 @@ def preview(text: str) -> dict:
 
 def save(text: str) -> dict:
     """All or nothing: any parse error means nothing is written."""
-    result = workout_parser.parse(text, planner_db._today())
+    result = workout_parser.parse(text, core._today())
     if result["errors"]:
         return {**result, "saved": False}
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         # One save at a time, so a double submit can't insert a day twice.
         conn.execute("SELECT pg_advisory_xact_lock(hashtext('workout_save'))")
         conflicts = _sheet_conflicts(conn, result)
@@ -115,7 +116,7 @@ def history(start: date | None = None, end: date | None = None) -> list[dict]:
                 f"AND (%(end)s::date IS NULL OR {column} <= %(end)s)")
 
     params = {"start": start, "end": end}
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         sets = conn.execute(
             f"""
             SELECT s.workout_date, w.session_name AS session, p.name AS program, s.exercise, s.bodyweight,
@@ -165,3 +166,91 @@ def post_workout(request: WorkoutPasteRequest):
 @router.get("/workouts")
 def get_workouts(start: date | None = None, end: date | None = None):
     return {"days": history(start, end)}
+
+
+def init_tables(conn) -> None:
+    """Creates this feature's tables (see core.table_setup_steps; never drop or
+    recreate one, only add)."""
+    # Workout log (app/workouts.py, app/workout_import.py). Pastes are
+    # kept verbatim so entries can be re-read if the parser improves;
+    # lift_sets and walks are the current parsed state of each day. A
+    # lift set comes from either a paste or a spreadsheet workout.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS workout_programs (
+            id SERIAL PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS workouts (
+            id SERIAL PRIMARY KEY,
+            program_id INTEGER NOT NULL REFERENCES workout_programs(id),
+            session_name TEXT NOT NULL,
+            workout_date DATE NOT NULL,
+            source_file TEXT,
+            imported_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            UNIQUE (workout_date, session_name)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS exercise_aliases (
+            alias_key TEXT PRIMARY KEY,
+            canonical TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS workout_pastes (
+            id SERIAL PRIMARY KEY,
+            raw_text TEXT NOT NULL,
+            saved_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS lift_sets (
+            id SERIAL PRIMARY KEY,
+            paste_id INTEGER REFERENCES workout_pastes(id),
+            workout_id INTEGER REFERENCES workouts(id),
+            workout_date DATE NOT NULL,
+            position INTEGER NOT NULL,
+            exercise TEXT NOT NULL,
+            bodyweight BOOLEAN NOT NULL DEFAULT false,
+            weight NUMERIC(8, 2),
+            weight_unit TEXT CHECK (weight_unit IN ('lb', 'kg')),
+            reps INTEGER NOT NULL,
+            -- Spreadsheet detail. weight above is always the full load;
+            -- per_side and base_weight are set for plate machines.
+            exercise_order INTEGER,
+            set_type TEXT,
+            target TEXT,
+            planned_sets INTEGER,
+            superset BOOLEAN NOT NULL DEFAULT false,
+            per_side NUMERIC(8, 2),
+            base_weight NUMERIC(8, 2),
+            base_kind TEXT,
+            reps_raw TEXT,
+            myo BOOLEAN NOT NULL DEFAULT false,
+            note TEXT
+        )
+        """
+    )
+    # The Myo column's text, and its split of reps (the total) into full,
+    # rest-pause and partial reps. NULL where no split was recorded.
+    conn.execute(
+        """
+        ALTER TABLE lift_sets
+            ADD COLUMN IF NOT EXISTS myo_raw TEXT,
+            ADD COLUMN IF NOT EXISTS full_reps INTEGER,
+            ADD COLUMN IF NOT EXISTS rest_pause_reps INTEGER,
+            ADD COLUMN IF NOT EXISTS partial_reps INTEGER
+        """
+    )

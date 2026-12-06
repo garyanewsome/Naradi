@@ -13,6 +13,8 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
+from app.planner import core  # noqa: E402
+
 TODAY = date(2026, 11, 26)
 
 
@@ -151,18 +153,18 @@ class ImportTests(unittest.TestCase):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from app import planner_db, workout_import, workouts
+        from app import workout_import, workouts
+        from app.planner import core
 
-        assert planner_db.PLANNER_DB_URL == TEST_DB_URL
-        planner_db.init_planner_db()
-        cls.db = planner_db
+        assert core.PLANNER_DB_URL == TEST_DB_URL
+        core.init_planner_db()
         app = FastAPI()
         app.include_router(workouts.router)
         app.include_router(workout_import.router)
         cls.client = TestClient(app)
 
     def setUp(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             for table in ("lift_sets", "activities", "walks", "workout_pastes", "workouts", "workout_programs", "exercise_aliases",
                           "sheet_warning_dismissals"):
                 conn.execute(f"DELETE FROM {table}")
@@ -193,7 +195,7 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(len(day["sets"]), 7)
         self.assertEqual(day["volume"], {"lb": 4610})
         self.assertEqual(day["sets"][0]["program"], "Winter")
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             self.assertEqual([r["name"] for r in conn.execute("SELECT name FROM workout_programs")], ["Winter"])
 
     def statuses(self, data):
@@ -201,7 +203,7 @@ class ImportTests(unittest.TestCase):
         return [(w["date"], w["status"], w["changes"]) for w in body["workouts"]]
 
     def set_ids(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             return [r["id"] for r in conn.execute("SELECT id FROM lift_sets ORDER BY id")]
 
     def test_only_new_and_changed_workouts_are_written(self):

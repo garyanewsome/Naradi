@@ -7,6 +7,10 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
+from app.planner.trackers import habits as planner_habits  # noqa: E402
+
+from app.planner import core  # noqa: E402
+
 from app import daily_chat, daily_log, recap, recap_facts
 
 TODAY = date(2026, 11, 27)  # a Friday
@@ -24,15 +28,15 @@ class ReportTests(unittest.TestCase):
 class DailyNumbersTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from app import planner_db
+        from app.planner import core
+        from app.planner.trackers import habits as planner_habits
 
-        assert planner_db.PLANNER_DB_URL == TEST_DB_URL
-        planner_db.init_planner_db()
-        cls.db = planner_db
+        assert core.PLANNER_DB_URL == TEST_DB_URL
+        core.init_planner_db()
 
     def setUp(self):
         self.wipe()
-        patcher = mock.patch.object(self.db, "_today", return_value=TODAY)
+        patcher = mock.patch.object(core, "_today", return_value=TODAY)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -40,7 +44,7 @@ class DailyNumbersTests(unittest.TestCase):
         self.wipe()
 
     def wipe(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             conn.execute("DELETE FROM daily_log")
 
     def save(self, on, **fields):
@@ -89,13 +93,13 @@ class DailyNumbersTests(unittest.TestCase):
     def test_a_weigh_in_by_chat_is_not_saved(self):
         from app import habit_chat
 
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             conn.execute("DELETE FROM habits")
         reply = habit_chat.log("weight", 224)
         self.assertIn("Weigh-ins go in the fitness section", reply)
-        self.assertEqual(self.db.list_habits_with_streaks(), [])
+        self.assertEqual(planner_habits.list_habits_with_streaks(), [])
         self.assertTrue(habit_chat.log("weigh in").startswith("NOT SAVED"))
-        self.assertEqual(self.db.list_habits_with_streaks(), [])
+        self.assertEqual(planner_habits.list_habits_with_streaks(), [])
 
     def test_recap_section(self):
         self.seed()

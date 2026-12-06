@@ -8,6 +8,10 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
+from app.planner.trackers import habits as planner_habits  # noqa: E402
+
+from app.planner import core  # noqa: E402
+
 THURSDAY = date(2026, 11, 26)
 MONDAY = date(2026, 11, 23)
 EASTERN = ZoneInfo("America/New_York")
@@ -21,30 +25,31 @@ class TrendTests(unittest.TestCase):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from app import planner_db, trends
+        from app import trends
+        from app.planner import core
+        from app.planner.trackers import habits as planner_habits
 
-        assert planner_db.PLANNER_DB_URL == TEST_DB_URL
-        planner_db.init_planner_db()
-        cls.db = planner_db
+        assert core.PLANNER_DB_URL == TEST_DB_URL
+        core.init_planner_db()
         app = FastAPI()
         app.include_router(trends.router)
         cls.client = TestClient(app)
 
     def setUp(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             for table in TABLES:
                 conn.execute(f"DELETE FROM {table}")
-        patcher = mock.patch.object(self.db, "_today", return_value=THURSDAY)
+        patcher = mock.patch.object(core, "_today", return_value=THURSDAY)
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def tearDown(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             for table in TABLES:
                 conn.execute(f"DELETE FROM {table}")
 
     def run_sql(self, sql, *params):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             return conn.execute(sql, params)
 
     def trends(self, weeks=4):
@@ -79,12 +84,12 @@ class TrendTests(unittest.TestCase):
         self.assertEqual(body["todo_history_since"], "2026-11-22")
 
     def test_habits_chores_and_training(self):
-        habit = self.db.get_or_create_habit("Stretch")
+        habit = planner_habits.get_or_create_habit("Stretch")
         habit_id = habit["id"] if isinstance(habit, dict) else habit
         for day in (MONDAY, THURSDAY, THURSDAY - timedelta(weeks=30)):
-            self.db.set_habit_log(habit_id, day, True)
+            planner_habits.set_habit_log(habit_id, day, True)
         chore = self.run_sql("INSERT INTO chores (name) VALUES ('Dust') RETURNING id")
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             chore_id = conn.execute("SELECT id FROM chores").fetchone()["id"]
         self.run_sql("INSERT INTO chore_logs (chore_id, done_date) VALUES (%s, %s)", chore_id, MONDAY)
         for position in (1, 2):

@@ -10,7 +10,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app import planner_db
+from app.planner import core
 
 router = APIRouter()
 
@@ -42,7 +42,7 @@ def _clean(conn, request: ActivityRequest) -> dict:
     name = " ".join(request.activity.split())
     if not name:
         raise ValueError("Name the activity")
-    if request.date > planner_db._today() + timedelta(days=1):
+    if request.date > core._today() + timedelta(days=1):
         raise ValueError("That date is in the future")
     seconds = round(request.minutes * 60)
     if seconds < 1:
@@ -60,7 +60,7 @@ def _clean(conn, request: ActivityRequest) -> dict:
 
 
 def add(request: ActivityRequest) -> int:
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         return conn.execute(
             """
             INSERT INTO activities (activity, activity_date, distance, distance_unit, duration_seconds)
@@ -71,7 +71,7 @@ def add(request: ActivityRequest) -> int:
 
 
 def update(activity_id: int, request: ActivityRequest) -> bool:
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         # paste_id is cleared: once edited by hand, re-pasting that day must
         # not overwrite the correction.
         return conn.execute(
@@ -85,7 +85,7 @@ def update(activity_id: int, request: ActivityRequest) -> bool:
 
 
 def delete(activity_id: int) -> bool:
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         return conn.execute("DELETE FROM activities WHERE id = %s", (activity_id,)).rowcount > 0
 
 
@@ -105,7 +105,7 @@ def entries(conn, start: date | None = None, end: date | None = None) -> list[di
 
 @router.get("/activities")
 def get_activities(start: date | None = None, end: date | None = None):
-    with planner_db._connect() as conn:
+    with core._connect() as conn:
         rows = entries(conn, start, end)
         names = _names(conn)
     suggested = [names[_key(name)] for name in SUGGESTED]
@@ -143,3 +143,51 @@ def remove_activity(activity_id: int):
     if not delete(activity_id):
         raise HTTPException(status_code=404, detail="That entry no longer exists")
     return {"status": "ok"}
+
+
+def init_tables(conn) -> None:
+    """Creates this feature's tables (see core.table_setup_steps; never drop or
+    recreate one, only add)."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS walks (
+            id SERIAL PRIMARY KEY,
+            paste_id INTEGER NOT NULL REFERENCES workout_pastes(id),
+            workout_date DATE NOT NULL,
+            position INTEGER NOT NULL,
+            activity TEXT NOT NULL,
+            distance NUMERIC(8, 2),
+            distance_unit TEXT CHECK (distance_unit IN ('mi', 'km')),
+            duration_seconds INTEGER
+        )
+        """
+    )
+    # Everything that isn't lifting: walks, rides, holds (app/activities.py
+    # and walk lines in a paste). Replaces the walks table above, which is
+    # no longer written; its rows are copied across once, when this table
+    # is first created, so a deleted entry never comes back.
+    first_time = conn.execute("SELECT to_regclass('activities') AS found").fetchone()["found"] is None
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS activities (
+            id SERIAL PRIMARY KEY,
+            paste_id INTEGER REFERENCES workout_pastes(id),
+            activity_date DATE NOT NULL,
+            activity TEXT NOT NULL,
+            distance NUMERIC(8, 2),
+            distance_unit TEXT CHECK (distance_unit IN ('mi', 'km')),
+            duration_seconds INTEGER,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    if first_time:
+        conn.execute(
+            """
+            INSERT INTO activities (paste_id, activity_date, activity, distance, distance_unit, duration_seconds)
+            SELECT paste_id, workout_date, activity, distance, distance_unit, duration_seconds
+            FROM walks ORDER BY workout_date, position
+            """
+        )
+    # Where an activity came from, so a re-import only replaces its own.
+    conn.execute("ALTER TABLE activities ADD COLUMN IF NOT EXISTS source TEXT")

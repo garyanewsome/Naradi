@@ -7,6 +7,8 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
+from app.planner import core  # noqa: E402
+
 from app import workout_chat
 
 TODAY = date(2026, 11, 27)  # a Friday
@@ -62,15 +64,14 @@ class ReportTests(unittest.TestCase):
 class WorkoutChatTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from app import planner_db
+        from app.planner import core
 
-        assert planner_db.PLANNER_DB_URL == TEST_DB_URL
-        planner_db.init_planner_db()
-        cls.db = planner_db
+        assert core.PLANNER_DB_URL == TEST_DB_URL
+        core.init_planner_db()
 
     def setUp(self):
         self.wipe()
-        patcher = mock.patch.object(self.db, "_today", return_value=TODAY)
+        patcher = mock.patch.object(core, "_today", return_value=TODAY)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -78,12 +79,12 @@ class WorkoutChatTests(unittest.TestCase):
         self.wipe()
 
     def wipe(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             for table in ("lift_sets", "activities", "exercise_aliases"):
                 conn.execute(f"DELETE FROM {table}")
 
     def seed(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             for position, (on, name, weight, unit, reps) in enumerate(LIFTS):
                 conn.execute(
                     "INSERT INTO lift_sets (workout_date, position, exercise, weight, weight_unit, reps) "

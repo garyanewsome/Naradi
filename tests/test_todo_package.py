@@ -8,7 +8,7 @@ from unittest import mock
 from app.planner import core, todo
 from app.planner.todo import items, recurrence
 
-# Everything callers, the planner_db facade and tests used from todo.py.
+# Everything callers, and tests used from todo.py.
 OLD_SURFACE = (
     "router init_tables TodoListRequest TodoListUpdateRequest TodoItemRequest TodoItemUpdateRequest "
     "list_todo_lists create_todo_list update_todo_list delete_todo_list find_todo_list_by_name "

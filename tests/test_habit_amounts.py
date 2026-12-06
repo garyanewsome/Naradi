@@ -7,6 +7,8 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
+from app.planner.trackers import habits as planner_habits  # noqa: E402
+
 from app import habit_chat
 from app.planner import core
 from app.planner.trackers import amounts as habit_amounts
@@ -65,18 +67,18 @@ class HabitAmountTests(unittest.TestCase):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from app import planner_db
+        from app.planner import core
+        from app.planner.trackers import habits as planner_habits
 
-        assert planner_db.PLANNER_DB_URL == TEST_DB_URL
-        planner_db.init_planner_db()
-        cls.db = planner_db
+        assert core.PLANNER_DB_URL == TEST_DB_URL
+        core.init_planner_db()
         app = FastAPI()
         app.include_router(habit_amounts.router)
         cls.client = TestClient(app)
 
     def setUp(self):
         self.wipe()
-        # core._today is the one place today comes from; planner_db and the tracker modules both ask it.
+        # core._today is the one place today comes from; every module asks it.
         patcher = mock.patch.object(core, "_today", return_value=TODAY)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -88,7 +90,7 @@ class HabitAmountTests(unittest.TestCase):
         self.wipe()
 
     def wipe(self):
-        with self.db._connect() as conn:
+        with core._connect() as conn:
             conn.execute("DELETE FROM habits")
 
     def create(self, name="Bass practice", unit="minutes", **fields):
@@ -98,7 +100,7 @@ class HabitAmountTests(unittest.TestCase):
         return self.client.put(f"/habits/{habit}/amount", json={"date": on.isoformat(), "amount": amount, "mode": mode})
 
     def habit(self, name="Bass practice"):
-        return next(h for h in self.db.list_habits_with_streaks() if h["name"] == name)
+        return next(h for h in planner_habits.list_habits_with_streaks() if h["name"] == name)
 
     def test_adding_up_and_setting(self):
         habit = self.create()
@@ -116,11 +118,11 @@ class HabitAmountTests(unittest.TestCase):
     def test_a_check_off_keeps_the_number(self):
         habit = self.create()
         self.put(habit, 20)
-        self.db.set_habit_log(habit, TODAY, True)
+        planner_habits.set_habit_log(habit, TODAY, True)
         self.assertEqual(self.habit()["totals"]["today"], 20)
-        self.db.set_habit_log(habit, TODAY, False)
+        planner_habits.set_habit_log(habit, TODAY, False)
         self.assertIsNone(self.habit()["totals"]["today"])
-        self.db.set_habit_log(habit, TODAY, True)
+        planner_habits.set_habit_log(habit, TODAY, True)
         self.put(habit, 15)  # adds to a day logged without a number
         self.assertEqual(self.habit()["totals"]["today"], 15)
 
@@ -142,16 +144,16 @@ class HabitAmountTests(unittest.TestCase):
         self.assertIsNone(self.habit()["unit"])
         self.assertTrue(self.habit()["hide_streak"])
         self.client.patch(f"/habits/{habit}", json={"unit": "minutes"})
-        history = self.db.habit_history(habit)
+        history = planner_habits.habit_history(habit)
         self.assertEqual(history["amounts"], {"2026-11-27": 20})
         self.assertEqual(history["chart"]["points"], [{"date": "2026-11-23", "value": 20}])
 
     def test_an_older_database_gains_the_columns(self):
-        self.db.log_habit("Meditate")
-        with self.db._connect() as conn:
+        planner_habits.log_habit("Meditate")
+        with core._connect() as conn:
             conn.execute("ALTER TABLE habits DROP COLUMN unit, DROP COLUMN add_up, DROP COLUMN hide_streak")
             conn.execute("ALTER TABLE habit_logs DROP COLUMN amount")
-        self.db.init_planner_db()
+        core.init_planner_db()
         habit = self.habit("Meditate")
         self.assertEqual((habit["unit"], habit["add_up"], habit["streak"]), (None, True, 1))
 
@@ -168,7 +170,7 @@ class HabitAmountTests(unittest.TestCase):
         self.say("another 15 minutes of bass practice")
         habit_chat.log("practice bass", 15)
         self.assertEqual(self.habit()["totals"]["today"], 60)
-        self.assertEqual(len(self.db.list_habits_with_streaks()), 1)
+        self.assertEqual(len(planner_habits.list_habits_with_streaks()), 1)
 
     def test_chat_words_and_dates(self):
         self.create("Studio time")
@@ -183,7 +185,7 @@ class HabitAmountTests(unittest.TestCase):
         self.assertFalse(self.habit()["last_7_days"][-1]["logged"])
         self.say("read 20 pages")
         self.assertTrue(habit_chat.log("reading", 20, "pages").startswith("NOT SAVED"))
-        self.assertEqual(len(self.db.list_habits_with_streaks()), 1)
+        self.assertEqual(len(planner_habits.list_habits_with_streaks()), 1)
 
     def test_chat_without_a_number_and_plain_habits(self):
         self.create()

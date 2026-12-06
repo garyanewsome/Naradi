@@ -28,7 +28,8 @@ from app.db import (
     update_message_content,
 )
 from app.planner import notes_routes, sketches, tasks, todo, trackers
-from app import activities, chores, connector, daily_import, daily_log, entertainment, nav_order, persona, planner_db, recap, trends, workout_charts, workout_import, workouts
+from app import activities, chores, connector, daily_import, daily_log, entertainment, nav_order, persona, recap, trends, workout_charts, workout_import, workouts
+from app.planner import core
 
 logger = logging.getLogger("naradi")
 
@@ -54,13 +55,13 @@ app.include_router(workout_charts.router)
 init_db()
 
 try:
-    planner_db.init_planner_db()
+    core.init_planner_db()
 except Exception:
     # The planner Postgres is a separate, optional dependency — chat and
     # every other tool must keep working even if it's unreachable at
     # startup. Individual /tasks, /habits, and tool calls will still fail
     # (and report why) the moment they're actually used.
-    logger.exception("planner_db.init_planner_db() failed — tasks/habits will be unavailable until this is fixed")
+    logger.exception("core.init_planner_db() failed — tasks/habits will be unavailable until this is fixed")
 
 
 @app.on_event("startup")

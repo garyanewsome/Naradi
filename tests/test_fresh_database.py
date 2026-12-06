@@ -9,7 +9,6 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
-from app import planner_db
 from app.planner import core
 
 NAME = "planner_fresh_check"
@@ -29,8 +28,8 @@ class FreshDatabaseTests(unittest.TestCase):
         self.addCleanup(self.admin, f"DROP DATABASE IF EXISTS {NAME} WITH (FORCE)")
         url = TEST_DB_URL.rsplit("/", 1)[0] + f"/{NAME}"
         with mock.patch.object(core, "PLANNER_DB_URL", url):
-            planner_db.init_planner_db()
-            planner_db.init_planner_db()
+            core.init_planner_db()
+            core.init_planner_db()
         # The tables must be in the fresh database, not just the usual one:
         # a patch aimed at the wrong module would pass without proving anything.
         import psycopg

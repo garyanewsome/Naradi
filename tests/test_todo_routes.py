@@ -12,7 +12,6 @@ if TEST_DB_URL:
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app import planner_db
 from app.planner import core, todo
 
 TODAY = date(2026, 12, 9)  # a Wednesday
@@ -23,12 +22,6 @@ def day(offset):
 
 
 class PureTests(unittest.TestCase):
-    def test_planner_db_still_offers_what_moved(self):
-        for name in ("list_todo_lists", "create_todo_list", "update_todo_list", "delete_todo_list", "find_todo_list_by_name",
-                     "get_or_create_todo_list", "list_all_open_todo_items", "find_open_todo_items_by_text", "list_todo_items",
-                     "create_todo_item", "update_todo_item", "list_agenda_items", "skip_todo_item", "delete_todo_item"):
-            self.assertIs(getattr(planner_db, name), getattr(todo, name), name)
-
     def test_the_router_has_the_todo_routes(self):
         app = FastAPI()
         app.include_router(todo.router)
@@ -54,7 +47,7 @@ class PureTests(unittest.TestCase):
 @unittest.skipUnless(TEST_DB_URL, "PLANNER_TEST_DB_URL not set")
 class RouteTests(unittest.TestCase):
     def setUp(self):
-        planner_db.init_planner_db()
+        core.init_planner_db()
         with core._connect() as conn:
             conn.execute("DELETE FROM todo_lists")
             conn.execute("DELETE FROM todo_completions")
