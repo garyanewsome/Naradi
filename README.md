@@ -77,10 +77,14 @@ cd frontend && npm install && npm run dev
 ```
 Opens on `http://localhost:5173` and proxies `/chat`, `/models`, `/conversations`, `/tasks`, `/habits`, `/todo-lists`, `/todo-items`, `/notes`, `/sketches`, `/login`, `/logout`, `/auth`, `/health` to the backend on port 8001 (see `vite.config.js`) — run both at once for a working dev setup.
 
-Tests need a throwaway Postgres database (never the real one); they're skipped without it:
+Tests that touch the database need a throwaway Postgres (never the real one); they skip without it. The easy way is the script, which starts a temporary local Postgres, runs the whole suite against it, then deletes it (needs `initdb` and `pg_ctl`, e.g. `brew install postgresql@16`):
 ```bash
-PLANNER_TEST_DB_URL=postgresql://localhost:5432/planner_test .venv/bin/python -m unittest discover -s tests -t .
+scripts/test-db.sh                          # whole suite
+scripts/test-db.sh tests.test_todo_create   # just one module
 ```
+It fails if a database test skipped anyway. To use a database you already have: `PLANNER_TEST_DB_URL=postgresql://localhost:5432/planner_test .venv/bin/python -m unittest discover -s tests -t .`
+
+`tests/test_routes.py` compares every route to `tests/route_snapshot.txt`. After adding or removing a route on purpose, regenerate it with `UPDATE_ROUTE_SNAPSHOT=1 .venv/bin/python -m unittest tests.test_routes` and commit the file.
 
 **Entertainment:** TV and movies: Continue, Coming up (with a return date), Recommended (others' suggestions, with an optional name, until you add or start them), Want to watch, Paused and Done. **+1 episode** moves your place, groups like a franchise stay together. Naradi is where it's edited: it rewrites `01 Naradi/Entertainment.md` (`ENTERTAINMENT_NOTE`) about 20 seconds after changes stop, and at startup, so the list can be read in Obsidian. Edits to that note are replaced. A failed write is retried every 5 minutes and shown on the page.
 
