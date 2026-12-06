@@ -8,7 +8,7 @@ if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
 from app import planner_db
-from app.planner import core, notes, settings, sketches, tasks, trackers
+from app.planner import core, notes, settings, sketches, tasks, todo, trackers
 
 
 class PureTests(unittest.TestCase):
@@ -40,7 +40,7 @@ class PureTests(unittest.TestCase):
         steps = core.table_setup_steps()
         self.assertEqual(
             steps,
-            [planner_db._init_remaining_tables, settings.init_tables, notes.init_tables, sketches.init_tables, trackers.init_tables, tasks.init_tables],
+            [planner_db._init_remaining_tables, settings.init_tables, notes.init_tables, sketches.init_tables, trackers.init_tables, tasks.init_tables, todo.init_tables],
         )
 
 

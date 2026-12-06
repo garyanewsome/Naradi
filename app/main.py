@@ -27,7 +27,7 @@ from app.db import (
     rename_conversation,
     update_message_content,
 )
-from app.planner import notes_routes, sketches, tasks, trackers
+from app.planner import notes_routes, sketches, tasks, todo, trackers
 from app import activities, chores, connector, daily_import, daily_log, entertainment, nav_order, persona, planner_db, recap, trends, workout_charts, workout_import, workouts
 
 logger = logging.getLogger("naradi")
@@ -43,6 +43,7 @@ app.include_router(daily_import.router)
 app.include_router(entertainment.router)
 app.include_router(trackers.router)
 app.include_router(tasks.router)
+app.include_router(todo.router)
 app.include_router(notes_routes.router)
 app.include_router(sketches.router)
 app.include_router(trends.router)
@@ -108,32 +109,6 @@ class ResendRequest(BaseModel):
 
 class LoginRequest(BaseModel):
     password: str
-
-
-class TodoListRequest(BaseModel):
-    name: str
-
-
-class TodoListUpdateRequest(BaseModel):
-    name: str | None = None
-    position: float | None = None
-
-
-class TodoItemRequest(BaseModel):
-    text: str
-    due_date: str | None = None
-    recurrence_days: int | None = None
-    recurrence_weekdays: str | None = None
-
-
-class TodoItemUpdateRequest(BaseModel):
-    text: str | None = None
-    done: bool | None = None
-    due_date: str | None = None
-    position: float | None = None
-    recurrence_days: int | None = None
-    recurrence_weekdays: str | None = None
-    list_id: int | None = None
 
 
 class WeatherLocationRequest(BaseModel):
@@ -404,87 +379,6 @@ def resend(conversation_id: str, message_id: int, request: ResendRequest):
         raise HTTPException(status_code=400, detail="Nothing left to resend after truncation")
 
     return _stream_and_persist(conversation_id, history, request.model, request.think)
-
-
-@app.get("/todo-lists")
-def get_todo_lists():
-    return {"lists": planner_db.list_todo_lists()}
-
-
-@app.post("/todo-lists")
-def post_todo_list(request: TodoListRequest):
-    return planner_db.create_todo_list(request.name)
-
-
-@app.patch("/todo-lists/{list_id}")
-def patch_todo_list(list_id: int, request: TodoListUpdateRequest):
-    planner_db.update_todo_list(list_id, name=request.name, position=request.position)
-    return {"status": "ok"}
-
-
-@app.delete("/todo-lists/{list_id}")
-def remove_todo_list(list_id: int):
-    planner_db.delete_todo_list(list_id)
-    return {"status": "ok"}
-
-
-@app.get("/todo-lists/{list_id}/items")
-def get_todo_items(list_id: int):
-    return {"items": planner_db.list_todo_items(list_id)}
-
-
-@app.post("/todo-lists/{list_id}/items")
-def post_todo_item(list_id: int, request: TodoItemRequest):
-    return planner_db.create_todo_item(
-        list_id,
-        request.text,
-        due_date=request.due_date,
-        recurrence_days=request.recurrence_days,
-        recurrence_weekdays=request.recurrence_weekdays,
-    )
-
-
-@app.patch("/todo-items/{item_id}")
-def patch_todo_item(item_id: int, request: TodoItemUpdateRequest):
-    # Returns the actual resulting item, not just {"status": "ok"} — a
-    # recurring item's "mark done" can turn into "reset to open, due_date
-    # advanced" server-side, and the client needs the real outcome to
-    # reflect that instead of assuming done=True stuck.
-    try:
-        return planner_db.update_todo_item(
-            item_id,
-            text=request.text,
-            done=request.done,
-            due_date=request.due_date,
-            position=request.position,
-            recurrence_days=request.recurrence_days,
-            recurrence_weekdays=request.recurrence_weekdays,
-            list_id=request.list_id,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
-
-
-@app.get("/todo-items/agenda")
-def get_todo_agenda():
-    return planner_db.list_agenda_items()
-
-
-@app.post("/todo-items/{item_id}/skip")
-def skip_todo_item(item_id: int):
-    try:
-        item = planner_db.skip_todo_item(item_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    if item is None:
-        raise HTTPException(status_code=404, detail="No such todo item")
-    return item
-
-
-@app.delete("/todo-items/{item_id}")
-def remove_todo_item(item_id: int):
-    planner_db.delete_todo_item(item_id)
-    return {"status": "ok"}
 
 
 @app.get("/system")
