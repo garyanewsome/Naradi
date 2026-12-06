@@ -178,6 +178,33 @@ class ChatActionTests(unittest.TestCase):
         entry = self.entry("Devs")
         self.assertEqual((entry["status"], entry["recommended_by"]), ("want", "Alex"))
 
+    def test_adding_with_a_group(self):
+        self.heard("add NCIS LA and NCIS New Orleans to the NCIS group")
+        self.assertIn("in the NCIS group", show_chat.add("NCIS LA", "tv", "want", group="NCIS"))
+        show_chat.add("NCIS New Orleans", "tv", "want", group="ncis")
+        # The second one takes the spelling the group already has.
+        self.assertEqual(
+            [self.entry(t)["group_name"] for t in ("NCIS LA", "NCIS New Orleans")], ["NCIS", "NCIS"]
+        )
+
+    def test_a_listed_show_is_moved_into_the_group_not_added_again(self):
+        self.heard("put Devs in the Sci-fi group")
+        self.assertTrue(show_chat.add("Devs", "tv", "want", group="Sci-fi").startswith("Saved."))
+        self.assertEqual(self.entry("Devs")["group_name"], "Sci-fi")
+        self.assertEqual(len([e for e in entertainment.list_entries()["entries"] if e["title"] == "Devs"]), 1)
+
+    def test_update_can_set_just_a_group(self):
+        self.heard("move Devs to the Sci-fi group")
+        before = self.place("Devs")
+        self.assertTrue(show_chat.update("Devs", group="Sci-fi").startswith("Saved."))
+        self.assertEqual(self.entry("Devs")["group_name"], "Sci-fi")
+        self.assertEqual(self.place("Devs"), before)
+
+    def test_a_group_nobody_named_is_ignored(self):
+        self.heard("add Severance to my list")
+        show_chat.add("Severance", "tv", "want", group="Drama")
+        self.assertIsNone(self.entry("Severance")["group_name"])
+
     def test_made_up_names_and_titles_are_refused(self):
         self.heard("someone recommended Silo")
         show_chat.add("Silo", "tv", "recommended", recommended_by="Jordan")

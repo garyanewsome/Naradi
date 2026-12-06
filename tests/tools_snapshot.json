@@ -438,6 +438,10 @@
         "recommended"
        ],
        "description": "'done' means finished the whole show or movie; for one season use finished_season instead. Omit when they only give a season or episode."
+      },
+      "group": {
+       "type": "string",
+       "description": "A group to put the title in, e.g. 'NCIS', only if the user names one"
       }
      },
      "required": []
@@ -482,6 +486,10 @@
       "recommended_by": {
        "type": "string",
        "description": "Who suggested it, only if the user says"
+      },
+      "group": {
+       "type": "string",
+       "description": "A group to put it in, e.g. 'NCIS', only if the user names one"
       }
      },
      "required": [
@@ -1013,6 +1021,9 @@
    "save_project_memory",
    "recall_project_memory"
   ],
+  "image": [
+   "generate_image"
+  ],
   "board": [
    "add_task",
    "list_tasks",
@@ -1036,16 +1047,16 @@
    "lift_history",
    "activity_totals"
   ],
-  "shows": [
-   "show_status",
-   "update_show"
-  ],
   "audio_jobs": [
    "start_audio_job",
    "audio_job_status"
   ],
   "audio_cancel": [
    "cancel_audio_job"
+  ],
+  "shows": [
+   "show_status",
+   "update_show"
   ],
   "show_add": [
    "add_show"
@@ -1064,9 +1075,6 @@
   "repo_research": [
    "research_repo",
    "forget_repo"
-  ],
-  "image": [
-   "generate_image"
   ],
   "attachments": [
    "read_attachment",
@@ -1114,6 +1122,13 @@
    "plugin",
    "project memory"
   ],
+  "image": [
+   "image",
+   "picture",
+   "photo",
+   "draw",
+   "generate a"
+  ],
   "board": [
    "board",
    "task",
@@ -1127,16 +1142,6 @@
    "exercis",
    "practic",
    "i weigh"
-  ],
-  "todo": [
-   "todo",
-   "to-do",
-   "to do",
-   "grocery",
-   "groceries",
-   "errand",
-   "remind me",
-   "checklist"
   ],
   "chores": [
    "chore",
@@ -1155,21 +1160,18 @@
    "when did i last",
    "last time i"
   ],
-  "shows": [
-   "episode",
-   "season",
-   "watching",
-   "watched",
-   "to watch",
-   "watch list",
-   "watchlist",
-   "movie",
-   "tv show",
-   "series",
-   "entertainment",
-   "my list",
-   "recommend",
-   "should watch"
+  "nutrition": [
+   "weigh",
+   "weight",
+   "calorie",
+   "protein",
+   "carb",
+   "macro",
+   "deficit",
+   "surplus",
+   "burned",
+   "did i eat",
+   "i ate"
   ],
   "workouts": [
    "workout",
@@ -1198,18 +1200,31 @@
    "my max",
    "1rm"
   ],
-  "nutrition": [
-   "weigh",
-   "weight",
-   "calorie",
-   "protein",
-   "carb",
-   "macro",
-   "deficit",
-   "surplus",
-   "burned",
-   "did i eat",
-   "i ate"
+  "shows": [
+   "episode",
+   "season",
+   "watching",
+   "watched",
+   "to watch",
+   "watch list",
+   "watchlist",
+   "movie",
+   "tv show",
+   "series",
+   "entertainment",
+   "my list",
+   "recommend",
+   "should watch"
+  ],
+  "todo": [
+   "todo",
+   "to-do",
+   "to do",
+   "grocery",
+   "groceries",
+   "errand",
+   "remind me",
+   "checklist"
   ],
   "scratch_notes": [
    "scratch",
@@ -1224,13 +1239,6 @@
    "github",
    "codebase",
    "clone"
-  ],
-  "image": [
-   "image",
-   "picture",
-   "photo",
-   "draw",
-   "generate a"
   ],
   "attachments": [
    "chord",

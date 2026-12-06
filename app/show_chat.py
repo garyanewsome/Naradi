@@ -158,7 +158,7 @@ def _number(value, name: str) -> int | None:
 
 
 def update(title: str | None = None, season=None, episode=None, status: str | None = None,
-           finished_season=None) -> str:
+           finished_season=None, group: str | None = None) -> str:
     listed = entertainment.list_entries()["entries"]
     title = " ".join((title or "").split())
     if title:
@@ -200,7 +200,8 @@ def update(title: str | None = None, season=None, episode=None, status: str | No
         one_more = entry["kind"] == "tv" and episode is None and not finished_season
         if one_more and status in (None, "watching") and _ONE_MORE.search(latest.get()):
             episode = (entry["episode"] or 0) + 1
-        if season is None and episode is None and status is None:
+        group = _heard_group(group, listed)
+        if season is None and episode is None and status is None and group is None:
             return (
                 f"NOT SAVED. Nothing changed. Reply with exactly this and nothing else: \"I didn't save that. "
                 f"Which episode of {entry['title']} are you on?\""
@@ -217,6 +218,8 @@ def update(title: str | None = None, season=None, episode=None, status: str | No
             values["status"] = status
         if finished_season:
             values["episode"] = None
+        if group:
+            values["group_name"] = group
         # A date belongs to what was being waited for.
         if values["status"] in ("watching", "done") or (finished_season and values["season"] != entry["season"]):
             values["return_date"] = None
@@ -232,6 +235,18 @@ def update(title: str | None = None, season=None, episode=None, status: str | No
     return reply
 
 
+def _heard_group(group, listed: list[dict]) -> str | None:
+    """The group the user named, only if they typed it, in the spelling an existing group already has."""
+    group = " ".join(str(group or "").split())
+    text = said.get()
+    if not group or (text is not None and not set(_words(group)) <= set(_words(text))):
+        return None
+    for entry in listed:
+        if (entry["group_name"] or "").casefold() == group.casefold():
+            return entry["group_name"]
+    return group
+
+
 def _heard_name(name) -> str | None:
     """Who recommended it, only if the user actually typed that."""
     name = " ".join(str(name or "").split())
@@ -242,7 +257,7 @@ def _heard_name(name) -> str | None:
 
 
 def add(title: str, kind: str = "tv", status: str | None = None, season=None, episode=None,
-        recommended_by: str | None = None) -> str:
+        recommended_by: str | None = None, group: str | None = None) -> str:
     title = " ".join((title or "").split())
     kind = "movie" if str(kind).strip().lower() in ("movie", "film") else "tv"
     status = (status or "").strip().lower()
@@ -260,6 +275,10 @@ def add(title: str, kind: str = "tv", status: str | None = None, season=None, ep
         same = [e for e in listed if _words(e["title"]) == _words(title) and e["kind"] == kind]
         if same and not who and status == "want" and same[0]["status"] == "recommended":
             return update(same[0]["title"], status="want")
+        group = _heard_group(group, listed)
+        if same and group and not who:
+            # Already listed: "add it to the NCIS group" is a move, not a second copy.
+            return update(same[0]["title"], group=group)
         if same and who:
             # Already listed: note who suggested it and leave it where it is.
             values = {name: same[0][name] for name in entertainment.FIELDS}
@@ -275,13 +294,15 @@ def add(title: str, kind: str = "tv", status: str | None = None, season=None, ep
         elif episode:
             status = "watching"
         entry = entertainment.Entry(
-            title=title, kind=kind, status=status, season=season, episode=episode, recommended_by=who
+            title=title, kind=kind, status=status, season=season, episode=episode, recommended_by=who,
+            group_name=group,
         )
         entertainment.add(entry)
     except ValueError as exc:
         return f"NOT ADDED. {exc}"
     place = "".join(f", {name} {n}" for name, n in (("season", season), ("watched through episode", episode)) if n)
     by = f", recommended by {who}" if who else ""
+    by += f", in the {group} group" if group else ""
     return f"Added \"{title}\" ({'movie' if kind == 'movie' else 'TV'}), {_STATUS_WORDS[status]}{place}{by}."
 
 

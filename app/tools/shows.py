@@ -8,13 +8,13 @@ def show_status(title: str | None = None) -> str:
 
 
 def update_show(title: str | None = None, season: int | None = None, episode: int | None = None,
-                status: str | None = None, finished_season: int | None = None) -> str:
-    return show_chat.update(title, season, episode, status, finished_season)
+                status: str | None = None, finished_season: int | None = None, group: str | None = None) -> str:
+    return show_chat.update(title, season, episode, status, finished_season, group)
 
 
 def add_show(title: str, kind: str = "tv", status: str | None = None, season: int | None = None,
-             episode: int | None = None, recommended_by: str | None = None) -> str:
-    return show_chat.add(title, kind, status, season, episode, recommended_by)
+             episode: int | None = None, recommended_by: str | None = None, group: str | None = None) -> str:
+    return show_chat.add(title, kind, status, season, episode, recommended_by, group)
 
 
 TOOLS = [
@@ -66,6 +66,10 @@ TOOLS = [
                             "finished_season instead. Omit when they only give a season or episode."
                         ),
                     },
+                    "group": {
+                        "type": "string",
+                        "description": "A group to put the title in, e.g. 'NCIS', only if the user names one",
+                    },
                 },
                 "required": [],
             },
@@ -97,6 +101,10 @@ TOOLS = [
                     "season": {"type": "integer", "description": "Only if the user said where they are"},
                     "episode": {"type": "integer", "description": "Only if the user said where they are"},
                     "recommended_by": {"type": "string", "description": "Who suggested it, only if the user says"},
+                    "group": {
+                        "type": "string",
+                        "description": "A group to put it in, e.g. 'NCIS', only if the user names one",
+                    },
                 },
                 "required": ["title", "kind"],
             },
