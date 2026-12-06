@@ -3,13 +3,12 @@ import json
 import logging
 import os
 import uuid
-from datetime import date
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from app import audio, auth, documents, health_checks, system_status, weather
 from app.chat import list_models, run_chat_stream
@@ -29,8 +28,8 @@ from app.db import (
     rename_conversation,
     update_message_content,
 )
-from app.planner import notes_routes, sketches
-from app import activities, chores, connector, daily_import, daily_log, entertainment, habit_amounts, nav_order, persona, planner_db, recap, tallies, trends, workout_charts, workout_import, workouts
+from app.planner import notes_routes, sketches, trackers
+from app import activities, chores, connector, daily_import, daily_log, entertainment, nav_order, persona, planner_db, recap, trends, workout_charts, workout_import, workouts
 
 logger = logging.getLogger("naradi")
 
@@ -43,8 +42,7 @@ app.include_router(connector.router)
 app.include_router(daily_log.router)
 app.include_router(daily_import.router)
 app.include_router(entertainment.router)
-app.include_router(habit_amounts.router)
-app.include_router(tallies.router)
+app.include_router(trackers.router)
 app.include_router(notes_routes.router)
 app.include_router(sketches.router)
 app.include_router(trends.router)
@@ -116,19 +114,6 @@ class TaskRequest(BaseModel):
     quadrant: Quadrant
     due_date: str | None = None
     notes: str | None = None
-
-
-class HabitLogRequest(BaseModel):
-    name: str
-
-
-class HabitOrderRequest(BaseModel):
-    ids: list[int] = Field(max_length=200)
-
-
-class HabitDayRequest(BaseModel):
-    date: str
-    logged: bool
 
 
 class TaskUpdateRequest(BaseModel):
@@ -486,43 +471,6 @@ def patch_task_reopen(task_id: int):
 @app.delete("/tasks/{task_id}")
 def remove_task(task_id: int):
     planner_db.delete_task(task_id)
-    return {"status": "ok"}
-
-
-@app.get("/habits")
-def get_habits():
-    return {"habits": planner_db.list_habits_with_streaks()}
-
-
-@app.get("/habits/{habit_id}/history")
-def get_habit_history(habit_id: int):
-    history = planner_db.habit_history(habit_id)
-    if history is None:
-        raise HTTPException(status_code=404, detail="No such habit")
-    return history
-
-
-@app.put("/habits/order")
-def put_habit_order(request: HabitOrderRequest):
-    planner_db.set_habit_order(list(dict.fromkeys(request.ids)))
-    return {"ok": True}
-
-
-@app.post("/habits/log")
-def post_habit_log(request: HabitLogRequest):
-    planner_db.log_habit(request.name)
-    return {"streak": planner_db.habit_streak(request.name)}
-
-
-@app.patch("/habits/{habit_id}/log")
-def patch_habit_log(habit_id: int, request: HabitDayRequest):
-    planner_db.set_habit_log(habit_id, date.fromisoformat(request.date), request.logged)
-    return {"status": "ok"}
-
-
-@app.delete("/habits/{habit_id}")
-def remove_habit(habit_id: int):
-    planner_db.delete_habit(habit_id)
     return {"status": "ok"}
 
 

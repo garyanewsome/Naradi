@@ -8,7 +8,8 @@ from datetime import date as Day
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app import planner_db
+from app.planner import core
+from app.planner.core import _connect
 
 router = APIRouter()
 
@@ -78,8 +79,8 @@ def _counts(conn, tally_id: int) -> dict[date, int]:
 
 
 def list_all() -> list[dict]:
-    today = planner_db._today()
-    with planner_db._connect() as conn:
+    today = core._today()
+    with _connect() as conn:
         tallies = conn.execute("SELECT id, name FROM tallies ORDER BY created_at, id").fetchall()
         return [
             {
@@ -96,7 +97,7 @@ def create(name: str) -> int:
     name = " ".join(name.split())
     if not name:
         raise ValueError("Name the tally")
-    with planner_db._connect() as conn:
+    with _connect() as conn:
         row = conn.execute(
             "INSERT INTO tallies (name) VALUES (%s) ON CONFLICT (name) DO NOTHING RETURNING id", (name,)
         ).fetchone()
@@ -108,11 +109,11 @@ def create(name: str) -> int:
 def bump(tally_id: int, delta: int, on_date: date | None = None) -> int | None:
     """Add delta to a day's count, never below zero. The day's new count, or
     None if the tally doesn't exist."""
-    today = planner_db._today()
+    today = core._today()
     on_date = on_date or today
     if on_date > today:
         raise ValueError("That day hasn't happened yet")
-    with planner_db._connect() as conn:
+    with _connect() as conn:
         if conn.execute("SELECT 1 FROM tallies WHERE id = %s", (tally_id,)).fetchone() is None:
             return None
         row = conn.execute(
@@ -132,14 +133,14 @@ def rename(tally_id: int, name: str) -> bool:
     name = " ".join(name.split())
     if not name:
         raise ValueError("Name the tally")
-    with planner_db._connect() as conn:
+    with _connect() as conn:
         if conn.execute("SELECT 1 FROM tallies WHERE name = %s AND id <> %s", (name, tally_id)).fetchone():
             raise ValueError(f"There's already a tally called {name}")
         return conn.execute("UPDATE tallies SET name = %s WHERE id = %s RETURNING id", (name, tally_id)).fetchone() is not None
 
 
 def delete(tally_id: int) -> None:
-    with planner_db._connect() as conn:
+    with _connect() as conn:
         conn.execute("DELETE FROM tallies WHERE id = %s", (tally_id,))
 
 

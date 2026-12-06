@@ -10,7 +10,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app import planner_db
+from app.planner import core
+from app.planner.core import _connect
 
 router = APIRouter()
 
@@ -44,7 +45,7 @@ def create(request: NewHabitRequest) -> int:
     name = " ".join(request.name.split())
     if not name:
         raise ValueError("Name the habit")
-    with planner_db._connect() as conn:
+    with _connect() as conn:
         row = conn.execute(
             """
             INSERT INTO habits (name, unit, add_up, hide_streak) VALUES (%s, %s, %s, %s)
@@ -59,7 +60,7 @@ def create(request: NewHabitRequest) -> int:
 
 def update_settings(habit_id: int, request: SettingsRequest) -> bool:
     """Changing or clearing the unit keeps the numbers already logged."""
-    with planner_db._connect() as conn:
+    with _connect() as conn:
         return conn.execute(
             "UPDATE habits SET unit = %s, add_up = %s, hide_streak = %s WHERE id = %s",
             (_unit(request.unit), request.add_up, request.hide_streak, habit_id),
@@ -69,12 +70,12 @@ def update_settings(habit_id: int, request: SettingsRequest) -> bool:
 def log_amount(habit_id: int, on: date, amount: float, mode: str = "add") -> float | None:
     """Logs the day with a number and returns what the day now holds, or None
     if the habit doesn't exist."""
-    if on > planner_db._today():
+    if on > core._today():
         raise ValueError("That date is in the future")
     value = Decimal(str(amount)).quantize(Decimal("0.01"), ROUND_HALF_UP)
     if value <= 0 or value > MAX_AMOUNT:
         raise ValueError("Enter a number above zero")
-    with planner_db._connect() as conn:
+    with _connect() as conn:
         habit = conn.execute("SELECT unit, add_up FROM habits WHERE id = %s", (habit_id,)).fetchone()
         if habit is None:
             return None

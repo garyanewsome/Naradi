@@ -7,7 +7,9 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
-from app import habit_amounts, habit_chat
+from app import habit_chat
+from app.planner import core
+from app.planner.trackers import amounts as habit_amounts
 
 TODAY = date(2026, 11, 27)  # a Friday
 
@@ -74,7 +76,8 @@ class HabitAmountTests(unittest.TestCase):
 
     def setUp(self):
         self.wipe()
-        patcher = mock.patch.object(self.db, "_today", return_value=TODAY)
+        # core._today is the one place today comes from; planner_db and the tracker modules both ask it.
+        patcher = mock.patch.object(core, "_today", return_value=TODAY)
         patcher.start()
         self.addCleanup(patcher.stop)
         for var in (habit_chat.latest, habit_chat.saved):

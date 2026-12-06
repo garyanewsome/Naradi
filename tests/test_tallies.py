@@ -6,7 +6,8 @@ TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
-from app import planner_db, tallies
+from app import planner_db
+from app.planner.trackers import tallies
 
 TODAY = date(2026, 12, 9)  # a Wednesday
 
