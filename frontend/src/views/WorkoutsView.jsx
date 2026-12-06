@@ -242,7 +242,7 @@ function Import({ onImported }) {
     <>
       <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }}>
         <div style={dim}>In Google Sheets: File → Download → Microsoft Excel (.xlsx). Nothing is saved until you check the preview.</div>
-        <input ref={input} type="file" accept=".xlsx" onChange={choose} style={{ display: 'none' }} />
+        <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={choose} style={{ display: 'none' }} />
         <button type="button" onClick={() => input.current.click()} disabled={!!busy} style={outline}>
           {busy || 'Choose spreadsheet'}
         </button>
