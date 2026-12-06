@@ -503,7 +503,7 @@
    "type": "function",
    "function": {
     "name": "add_todo_item",
-    "description": "Add an item to a plain everyday to-do list (groceries, errands, life stuff) \u2014 a different thing from add_task, which is for \"The Board\" (the music-production/dev task board). Use this one for casual 'add X to my list' requests that aren't project work. If the named list doesn't exist yet it's created; if the user doesn't name a list, it goes on \"General\". For something that repeats on a fixed interval ('remind me to take out the trash every 3 days', 'water the plants weekly'), set recurrence_days. For something that repeats on specific days of the week ('every Monday and Thursday', 'gym on weekdays'), set recurrence_weekdays instead. Only set one of the two. Either way, checking the item off resets it to open with the due date pushed to the next occurrence, instead of leaving it checked off for good.",
+    "description": "Add an item to a plain everyday to-do list (groceries, errands, life stuff) \u2014 a different thing from add_task, which is for \"The Board\" (the music-production/dev task board). Use this one for casual 'add X to my list' requests that aren't project work. If the named list doesn't exist yet it's created; if the user doesn't name a list, it goes on \"General\". For something that repeats on a fixed interval ('remind me to take out the trash every 3 days', 'water the plants weekly'), set recurrence_days. For something that repeats on specific days of the week ('every Monday and Thursday', 'gym on weekdays'), set recurrence_weekdays instead. Only set one of the two. Either way, checking the item off resets it to open with the due date pushed to the next occurrence, instead of leaving it checked off for good. If they give a day it's due ('by Friday', 'due Dec 15', 'tomorrow', 'in 3 days'), pass it as `due`, exactly as they said it.",
     "parameters": {
      "type": "object",
      "properties": {
@@ -514,6 +514,10 @@
       "list_name": {
        "type": "string",
        "description": "Which list, e.g. 'groceries' or 'errands' (fuzzy match; omit for the general list)"
+      },
+      "due": {
+       "type": "string",
+       "description": "The day it's due, as the user said it: 'tomorrow', 'friday', 'next friday', 'in 3 days', 'dec 15' or YYYY-MM-DD. Omit if they gave no day."
       },
       "recurrence_days": {
        "type": "integer",

@@ -1,5 +1,7 @@
 """Todo lists."""
 
+from app import due_dates
+from app.planner import core
 from app.planner import todo as planner_todo
 
 
@@ -11,10 +13,19 @@ def add_todo_item(
     list_name: str | None = None,
     recurrence_days: int | None = None,
     recurrence_weekdays: str | None = None,
+    due: str | None = None,
 ) -> str:
+    due_date = None
+    if due and str(due).strip():
+        # Checked before anything is saved: an item the user dated must not land undated.
+        try:
+            due_date = due_dates.parse_due(due, core._today())
+        except ValueError as exc:
+            return f"NOT ADDED. Nothing was saved: {exc}. Ask the user which day they mean."
     todo_list = planner_todo.get_or_create_todo_list(list_name or "General")
     item = planner_todo.create_todo_item(
-        todo_list["id"], text, recurrence_days=recurrence_days, recurrence_weekdays=recurrence_weekdays
+        todo_list["id"], text, recurrence_days=recurrence_days, recurrence_weekdays=recurrence_weekdays,
+        due_date=due_date.isoformat() if due_date else None,
     )
     if recurrence_days:
         suffix = f" — repeats every {recurrence_days} days"
@@ -23,6 +34,8 @@ def add_todo_item(
         suffix = f" — repeats every {', '.join(names)}"
     else:
         suffix = ""
+    if due_date:
+        suffix += f", due {due_date:%A %B %-d, %Y}"
     return f"Added \"{item['text']}\" to \"{todo_list['name']}\"{suffix}."
 
 
@@ -90,7 +103,8 @@ TOOLS = [
                 "'gym on weekdays'), set recurrence_weekdays instead. Only set one of "
                 "the two. Either way, checking the item off resets it to open with the "
                 "due date pushed to the next occurrence, instead of leaving it checked "
-                "off for good."
+                "off for good. If they give a day it's due ('by Friday', 'due Dec 15', 'tomorrow', "
+                "'in 3 days'), pass it as `due`, exactly as they said it."
             ),
             "parameters": {
                 "type": "object",
@@ -99,6 +113,13 @@ TOOLS = [
                     "list_name": {
                         "type": "string",
                         "description": "Which list, e.g. 'groceries' or 'errands' (fuzzy match; omit for the general list)",
+                    },
+                    "due": {
+                        "type": "string",
+                        "description": (
+                            "The day it's due, as the user said it: 'tomorrow', 'friday', 'next friday', "
+                            "'in 3 days', 'dec 15' or YYYY-MM-DD. Omit if they gave no day."
+                        ),
                     },
                     "recurrence_days": {
                         "type": "integer",
