@@ -127,6 +127,7 @@ Done: `TodayView` 817 -> 348 lines (`components/today/`: Card, AlertsBanner, Wea
 **14. Trackers naming.** Rename `HabitsView.jsx` to `TrackersView.jsx` (file
 and component only; the `habits` view key and URL stay). Split its habit list
 into `HabitsPanel` so it matches `TalliesPanel`.
+Done: `views/TrackersView.jsx` owns the title, the Habits/Tally tabs and the Reorder button (the `habits` view key and URL are unchanged); `components/HabitsPanel.jsx` owns the habit list, add form and dialogs. One small restructure beyond moving code: the panel reports its habit count up so Reorder still hides with fewer than two habits, and switching tabs now reloads the habits (the panel remounts). Every other line is unchanged.
 
 ## Not in this plan
 

@@ -4,7 +4,7 @@ import LoginScreen from './components/LoginScreen.jsx';
 import TodayView from './views/TodayView.jsx';
 import ChatView from './views/ChatView.jsx';
 import TasksView from './views/TasksView.jsx';
-import HabitsView from './views/HabitsView.jsx';
+import TrackersView from './views/TrackersView.jsx';
 import WorkoutsView from './views/WorkoutsView.jsx';
 import ChoresView from './views/ChoresView.jsx';
 import EntertainmentView from './views/EntertainmentView.jsx';
@@ -132,7 +132,7 @@ export default function App() {
         <TasksView onOpenDrawer={() => setDrawerOpen(true)} />
       </div>
       <div style={{ display: view === 'habits' ? 'contents' : 'none' }}>
-        <HabitsView onOpenDrawer={() => setDrawerOpen(true)} />
+        <TrackersView onOpenDrawer={() => setDrawerOpen(true)} />
       </div>
       <div style={{ display: view === 'chores' ? 'contents' : 'none' }}>
         <ChoresView onOpenDrawer={() => setDrawerOpen(true)} active={view === 'chores'} />
