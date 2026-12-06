@@ -1,0 +1,1415 @@
+{
+ "tools": [
+  {
+   "type": "function",
+   "function": {
+    "name": "search_vault",
+    "description": "Semantic search over the user's Obsidian notes \u2014 use for questions about what notes say or contain, e.g. 'what do my notes say about X'. Not for listing files in a folder \u2014 use list_notes for that.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "What to search for in the user's notes"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "list_notes",
+    "description": "List the actual note files that exist under a folder in the user's Obsidian vault, by folder name (fuzzy/partial match is fine, e.g. 'Burn St Productions'). Use this for 'what files/notes are in folder X' questions \u2014 NOT for questions about note content, use search_vault for that instead.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "folder": {
+       "type": "string",
+       "description": "The folder name to look for (partial match is fine)"
+      }
+     },
+     "required": [
+      "folder"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "generate_image",
+    "description": "Generate an image from a text description. Use when the user asks to create, draw, generate, or make an image/picture of something.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "prompt": {
+       "type": "string",
+       "description": "Description of the image to generate"
+      }
+     },
+     "required": [
+      "prompt"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "save_project_memory",
+    "description": "Save a durable fact or decision to persistent project memory \u2014 specifically for VST/audio plugin development work (framework choices, why something was picked over an alternative, bugs found and how they were fixed, concrete outcomes of trying something). Do NOT use this for routine questions, small talk, or anything that didn't land on an actual decision or fact worth recalling months from now \u2014 most messages should NOT trigger this.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "content": {
+       "type": "string",
+       "description": "The fact or decision to remember, written as a standalone statement"
+      }
+     },
+     "required": [
+      "content"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "recall_project_memory",
+    "description": "Search persistent project memory for past VST/audio plugin development decisions and facts. Use when the user references earlier project decisions or asks something like 'what did we decide about X' or 'why did we choose Y' for the VST work.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "What to search for in project memory"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "add_task",
+    "description": "Add a to-do item to one of four quadrants. Use whenever the user asks to add/remember a task or to-do, picking the quadrant that best fits from context if the user doesn't say explicitly.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "title": {
+       "type": "string",
+       "description": "Short description of the task"
+      },
+      "quadrant": {
+       "type": "string",
+       "enum": [
+        "do",
+        "schedule",
+        "next",
+        "backlog"
+       ],
+       "description": "'do' = do first, time-sensitive and matters now. 'schedule' = matters but isn't urgent, plan time for it. 'next' = urgent but low-stakes, a quick thing to knock out. 'backlog' = neither urgent nor important, someday/maybe."
+      },
+      "due_date": {
+       "type": "string",
+       "description": "Due date in YYYY-MM-DD format, if the user gave one"
+      }
+     },
+     "required": [
+      "title",
+      "quadrant"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "list_tasks",
+    "description": "List to-do items, with which quadrant each is in. Use for 'what's on my plate', 'what do I need to do', or questions about the quadrant board. Defaults to open tasks only.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "status": {
+       "type": "string",
+       "enum": [
+        "open",
+        "done"
+       ],
+       "description": "Which tasks to list (default: open)"
+      }
+     },
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "complete_task",
+    "description": "Mark a to-do item done, matched by title text (partial match is fine). Use when the user says they finished, did, or completed something that sounds like a tracked task.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "title": {
+       "type": "string",
+       "description": "The task's title, or a fragment of it"
+      }
+     },
+     "required": [
+      "title"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "log_habit",
+    "description": "Record that the user did a habit, with a number if they give one, e.g. 'meditated this morning', 'practiced bass for 45 minutes', 'played bass for an hour yesterday', 'read 20 pages', 'I weigh 182'. Use when they report something they track as a habit, never for a question. Call it for every report: nothing is saved unless you do.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "The habit's name, e.g. 'meditate' or 'run'"
+      },
+      "amount": {
+       "type": "number",
+       "description": "Only a number the user said"
+      },
+      "unit": {
+       "type": "string",
+       "description": "The unit the user used, e.g. 'minutes' or 'hours'"
+      },
+      "when": {
+       "type": "string",
+       "description": "Only if not today, as said: 'yesterday', 'saturday' or YYYY-MM-DD"
+      }
+     },
+     "required": [
+      "name"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "habit_status",
+    "description": "Report habits: totals or latest value for ones that count something (e.g. 'how much did I practice this week?'), streaks and the last 7 days' actual logged/missed dates for habits being tracked \u2014 use this for anything about recent consistency or patterns (e.g. 'how did I do this week', 'did I miss meditating on Tuesday'), not just the current streak number. Omit `name` to list every tracked habit.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "A specific habit to check, or omit for all"
+      }
+     },
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "log_chore",
+    "description": "Record that the user did a household chore, e.g. 'I dusted the ceiling fans' or 'descaled the coffee maker yesterday'. The chore stays on the list. Only call this when they say they did it, never for a question about it.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "The chore, in the user's words or its exact name"
+      },
+      "when": {
+       "type": "string",
+       "description": "The day it was done, as the user said it: 'today' (default), 'yesterday', 'saturday', 'last saturday', '3 days ago' or YYYY-MM-DD"
+      }
+     },
+     "required": [
+      "name"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "chore_status",
+    "description": "When a household chore was last done and which are due, e.g. 'when did I last descale the coffee maker?' or 'what chores are due?'. Omit `name` for all chores. Answer with the dates and day counts returned; don't work them out yourself.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "One chore, or omit for all"
+      }
+     },
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "add_chore",
+    "description": "Add a new chore to the chores list. Only when the user asks for it to be added.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "name": {
+       "type": "string",
+       "description": "Short chore name, e.g. 'Dust ceiling fans'"
+      },
+      "every_days": {
+       "type": "integer",
+       "description": "How often, in days, only if the user says"
+      }
+     },
+     "required": [
+      "name"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "daily_numbers",
+    "description": "The user's body weight, weight trend, calories eaten and burned, deficit or surplus, and protein, carbs and fat from their Fitness log, e.g. 'what's my weight trend?', 'how was my protein last week?' or 'what did I eat yesterday?'. Body weight, not weights lifted. Use this, not the vault or habits. Read-only. Answer only with the numbers returned, don't work any out yourself, and say when a day's numbers are only 'so far'.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "period": {
+       "type": "string",
+       "description": "Only if the user names one: 'today', 'yesterday', a weekday, 'this week', 'last week', 'this month', 'last month', 'this year' or 'last N days'. Omit for the overview with the weight trend."
+      }
+     },
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "lift_history",
+    "description": "The user's logged weight lifting at the gym: when they last did an exercise, what they lifted, and their personal best, e.g. 'when did I last bench?', 'what's my best leg press?' or 'what are my PRs?' (PR means personal record here). Use this, not the vault, for lifting. Omit `exercise` for the latest gym days and all personal bests. Read-only: it can't record anything. Answer with the dates and numbers returned; don't work any out yourself.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "exercise": {
+       "type": "string",
+       "description": "The exercise in the user's words, or omit"
+      }
+     },
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "activity_totals",
+    "description": "Totals for logged activities such as walks: times, minutes and miles, e.g. 'how far have I walked this week?' or 'when was my last walk?'. Read-only: chat can't record an activity, so if the user reports one, say to add it with the + button on the Fitness page. Answer with the totals returned; don't add them up yourself.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "activity": {
+       "type": "string",
+       "description": "e.g. 'walk'. Omit for every activity."
+      },
+      "period": {
+       "type": "string",
+       "description": "Only if the user names one: 'today', 'yesterday', 'this week', 'last week', 'this month', 'last month', 'this year', 'all time' or 'last N days'"
+      }
+     },
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "start_audio_job",
+    "description": "Split a song into stems, or make MIDI from it, on the homelab, e.g. 'split Dreams into stems' or 'MIDI of the bass take'. The song comes from the storage share's audio inbox. Call it when they ask, even if you don't know the file name; it will say what's there.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "song": {
+       "type": "string",
+       "description": "The song as the user named it. Omit if they didn't name one; don't guess."
+      }
+     },
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "audio_job_status",
+    "description": "Progress and results of stem split and MIDI jobs, and which songs are in the audio inbox, e.g. 'is my split done?' or 'what's in the audio inbox?'. Answer only from what is returned.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "song": {
+       "type": "string",
+       "description": "One song, or omit for all"
+      }
+     },
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "cancel_audio_job",
+    "description": "Cancel a queued or running stem split or MIDI job. Only when the user asks to cancel it.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "song": {
+       "type": "string",
+       "description": "Which song's job, if the user says"
+      }
+     },
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "show_status",
+    "description": "The user's TV and movie list: what they're watching, where they are in it, what's coming back, what others recommended and what they want to watch, e.g. 'what was I watching?' or 'when is 3 Body Problem back?'. Omit `title` for the whole list. Answer only from what is returned.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "title": {
+       "type": "string",
+       "description": "One title, or omit for all"
+      }
+     },
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "update_show",
+    "description": "Save the user's progress in a TV show or movie, e.g. 'I'm on episode 4', 'finished Dark Matter', 'I started Silicon Valley', 'pausing Devs', 'watched another episode'. Call it every time they report watching something, even straight after an earlier update and even with no title: nothing is saved unless you call it. Also call it to move a title, e.g. 'add it to my want to watch list' for a recommended one. Never call it for a question.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "title": {
+       "type": "string",
+       "description": "The title as the user said it. Omit if they didn't name one; don't guess."
+      },
+      "season": {
+       "type": "integer",
+       "description": "Only if the user says a season number"
+      },
+      "episode": {
+       "type": "integer",
+       "description": "Only if the user says an episode number"
+      },
+      "finished_season": {
+       "type": "integer",
+       "description": "The season they say they finished, when the show isn't over"
+      },
+      "status": {
+       "type": "string",
+       "enum": [
+        "watching",
+        "done",
+        "paused",
+        "want",
+        "waiting",
+        "recommended"
+       ],
+       "description": "'done' means finished the whole show or movie; for one season use finished_season instead. Omit when they only give a season or episode."
+      }
+     },
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "add_show",
+    "description": "Add a TV show or movie to the user's watch list. Only for things to watch, and only when they ask for it to be added or say someone recommended it to them (e.g. 'Sam recommended Severance' or 'my brother told me to watch Arrival': add those straight away as recommended, without asking first. Never add your own suggestions. Groceries and to-dos go on to-do lists.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "title": {
+       "type": "string"
+      },
+      "kind": {
+       "type": "string",
+       "enum": [
+        "tv",
+        "movie"
+       ]
+      },
+      "status": {
+       "type": "string",
+       "enum": [
+        "want",
+        "watching",
+        "recommended"
+       ],
+       "description": "'recommended' when someone else suggested it; 'watching' only if they say they've started it; otherwise 'want'"
+      },
+      "season": {
+       "type": "integer",
+       "description": "Only if the user said where they are"
+      },
+      "episode": {
+       "type": "integer",
+       "description": "Only if the user said where they are"
+      },
+      "recommended_by": {
+       "type": "string",
+       "description": "Who suggested it, only if the user says"
+      }
+     },
+     "required": [
+      "title",
+      "kind"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "add_todo_item",
+    "description": "Add an item to a plain everyday to-do list (groceries, errands, life stuff) \u2014 a different thing from add_task, which is for \"The Board\" (the music-production/dev task board). Use this one for casual 'add X to my list' requests that aren't project work. If the named list doesn't exist yet it's created; if the user doesn't name a list, it goes on \"General\". For something that repeats on a fixed interval ('remind me to take out the trash every 3 days', 'water the plants weekly'), set recurrence_days. For something that repeats on specific days of the week ('every Monday and Thursday', 'gym on weekdays'), set recurrence_weekdays instead. Only set one of the two. Either way, checking the item off resets it to open with the due date pushed to the next occurrence, instead of leaving it checked off for good.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "text": {
+       "type": "string",
+       "description": "The item to add"
+      },
+      "list_name": {
+       "type": "string",
+       "description": "Which list, e.g. 'groceries' or 'errands' (fuzzy match; omit for the general list)"
+      },
+      "recurrence_days": {
+       "type": "integer",
+       "description": "Fixed-interval recurrence, in days (1 for daily, 7 for weekly, etc.) \u2014 omit for a normal one-off item, or if using recurrence_weekdays instead."
+      },
+      "recurrence_weekdays": {
+       "type": "string",
+       "description": "Specific-weekday recurrence: comma-separated ISO weekday numbers, 1=Monday through 7=Sunday (e.g. '1,3,5' for Mon/Wed/Fri, '1,2,3,4,5' for weekdays). Omit for a normal one-off item, or if using recurrence_days instead."
+      }
+     },
+     "required": [
+      "text"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "list_todo_items",
+    "description": "List open (not checked off) items from the everyday to-do lists. Use for 'what's on my todo/grocery/errands list' \u2014 not for \"The Board\", use list_tasks for that. Omit list_name to see everything across all lists.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "list_name": {
+       "type": "string",
+       "description": "A specific list to check (fuzzy match), or omit for all"
+      }
+     },
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "complete_todo_item",
+    "description": "Check an item off an everyday to-do list, matched by its text (partial match is fine). Use when the user says they picked up, did, or finished something that sounds like a todo-list item, not \"The Board\" \u2014 use complete_task for that instead.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "text": {
+       "type": "string",
+       "description": "The item's text, or a fragment of it"
+      },
+      "list_name": {
+       "type": "string",
+       "description": "Which list to look in (fuzzy match), if known \u2014 helps disambiguate"
+      }
+     },
+     "required": [
+      "text"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "add_scratch_note",
+    "description": "Save a quick freeform note to the user's Notes scratchpad \u2014 for when the user explicitly asks to jot something down, write that down, or save a note. This is a lightweight, unfiltered capture spot meant to be copied into Obsidian later, NOT the curated save_project_memory (which is specifically for durable VST/audio project decisions) \u2014 use whichever the user's request actually matches.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "content": {
+       "type": "string",
+       "description": "The note's text, exactly as the user wants it captured"
+      }
+     },
+     "required": [
+      "content"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "search_scratch_notes",
+    "description": "Search the user's Notes scratchpad by content. Use for 'did I write anything down about X' or similar.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "What to search for in the user's notes"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "list_recent_scratch_notes",
+    "description": "List the user's most recently edited notes from the Notes scratchpad, most recent first. Use for 'what have I jotted down lately'.",
+    "parameters": {
+     "type": "object",
+     "properties": {},
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "research_repo",
+    "description": "Look at any GitHub repo on demand \u2014 the user's own, or anyone else's public repo: clones/updates it, semantically searches its code for `question` if given, and writes the findings as a note in the user's Obsidian vault. Use when the user says something like 'check out my X repo', 'look into how Y's repo handles Z', or pastes a GitHub URL \u2014 this is a one-shot look, not a standing index, so call it again if they ask about the same repo later (it only re-indexes if the repo actually changed since last time, so repeat calls are cheap).",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "repo": {
+       "type": "string",
+       "description": "Pass through exactly what the user gave you \u2014 do not shorten or rewrite it. A full GitHub URL if they pasted one (e.g. 'https://github.com/someone/their-repo'), 'owner/repo' if they named someone else's repo that way (e.g. 'someone/their-repo'), or just the bare name (e.g. 'Naradi') only when it's the user's own repo. Stripping a third-party URL down to a bare name is wrong \u2014 it gets resolved as if it were the user's own repo of that name, which will fail."
+      },
+      "question": {
+       "type": "string",
+       "description": "What to look for in the repo's code, if the user asked something specific. Omit for a general first look."
+      }
+     },
+     "required": [
+      "repo"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "forget_repo",
+    "description": "Delete a previously-researched repo's local clone and search index \u2014 use when the user says a repo they had you check out wasn't useful/relevant and they want it cleaned up. Does not delete any findings note already written to the vault; only the disposable, regenerable cache.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "repo": {
+       "type": "string",
+       "description": "The repo's name, matching what was passed to research_repo"
+      }
+     },
+     "required": [
+      "repo"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "write_vault_note",
+    "description": "Save a note in the user's Obsidian vault, at whatever folder they specify \u2014 e.g. 'write this up as a note', 'save that plan to my vault', or pasting a path like '10 Development/Tech Plans'. Not for codebase research findings \u2014 research_repo already writes those itself. Always creates a new file; never overwrites an existing one (auto-suffixes on a name collision instead). Notes can go in any vault folder except hidden ones (starting with '.'), and only as .md files. Changing an existing note is a different tool: suggest_vault_edit. Omit `content` whenever you're saving something you (the assistant) already wrote earlier in this conversation \u2014 it saves your actual last message byte-for-byte, which is faster and safer than retyping it.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "folder": {
+       "type": "string",
+       "description": "Folder path within the vault, e.g. '10 Development/Tech Plans'. If the user gave one combined path with the filename at the end (e.g. '10 Development/Tech Plans/Audio Analyzer.md'), split it: everything before the last '/' is the folder."
+      },
+      "filename": {
+       "type": "string",
+       "description": "Filename including extension, e.g. 'audio-analyzer-plan.md'. If the user gave a combined path, use just the last segment (e.g. 'Audio Analyzer.md'). Pick something short and descriptive if they didn't specify a name at all."
+      },
+      "content": {
+       "type": "string",
+       "description": "Only set this when writing NEW content the user is dictating or you're composing fresh right now. Leave it out entirely when saving something you already said earlier in this conversation (e.g. 'write that plan to the vault') \u2014 omitting it saves your actual last message directly, instead of you having to retype a long response as this argument, which is slow and risks corrupting the text."
+      }
+     },
+     "required": [
+      "folder",
+      "filename"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "save_scratch_note_to_vault",
+    "description": "Copy one of the user's scratch notes (the quick-capture Notes page) into their Obsidian vault as a new note, e.g. 'put my CMake note in the vault' or 'move that scratch note to Obsidian'. It copies: the scratch note is kept. Not for saving something you wrote in conversation (use write_vault_note for that).",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "Words from the scratch note's text that identify it."
+      },
+      "folder": {
+       "type": "string",
+       "description": "Vault folder to put it in. Leave out unless the user names one; the default is '01 Naradi/Imported'."
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "log_to_daily_note",
+    "description": "Add one short line to the 'Naradi' section of today's daily note in the user's Obsidian vault, stamped with the current time. Use it when the user asks to log, jot down or record something for today ('log that I shelved the burl Intel work', 'note in my daily that the deploy went out'). It only ever adds a line to today's note; it cannot edit anything else or other days. For anything longer than a sentence use write_vault_note instead.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "text": {
+       "type": "string",
+       "description": "The line to log, one sentence, no leading bullet or timestamp (both are added)."
+      }
+     },
+     "required": [
+      "text"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "add_to_backlog",
+    "description": "Add a card to the DEV backlog: the Kanban board in the user's Obsidian vault that holds coding and project work for the user's AI assistants (not the personal task board, habits or todo lists). Use it when the user says to add something to the dev or coding backlog, asks to queue a code task for later, or reports a bug in one of their projects. It only adds a card to the Ideas, Backlog, Ready or Bugs column; it cannot move, edit or delete cards, and it skips cards that already exist.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "text": {
+       "type": "string",
+       "description": "The card, one line, and it MUST start with the project (the repo folder name) and a colon, like 'Misnomer: add a stereo width control'. If the user didn't say which project, ask before calling this."
+      },
+      "column": {
+       "type": "string",
+       "enum": [
+        "Ideas",
+        "Backlog",
+        "Ready",
+        "Bugs"
+       ],
+       "description": "Ideas (default) for rough thoughts that need refining, Backlog for scoped work not yet queued, Bugs for something broken, Ready only when the user says it is ready to be worked."
+      }
+     },
+     "required": [
+      "text"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "read_daily_note",
+    "description": "Read today's complete daily note from the user's Obsidian vault: tasks, notes, and anything already logged. Use it for 'what's in my daily note', 'what did I log today', or before log_to_daily_note to avoid repeating a line.",
+    "parameters": {
+     "type": "object",
+     "properties": {}
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "read_vault_note",
+    "description": "Read the complete text of one note in the user's Obsidian vault. search_vault only returns short snippets; use this when you need the whole note, e.g. to summarise it, answer from all of it, or before proposing a change with suggest_vault_edit. Get the exact path from search_vault or list_notes first.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Vault-relative path of the .md note, e.g. '10 Development/Tech Plans/Audio Analyzer.md'."
+      }
+     },
+     "required": [
+      "path"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "suggest_vault_edit",
+    "description": "Propose a change to a note that already exists in the user's Obsidian vault. This never edits the note: it files a suggestion (a diff plus the full proposed text) for the user to review and apply themselves. Use it for 'fix the typo in my X note', 'add this to my plan', 'tidy that note up'. Use search_vault or list_notes to find the note's exact path, then read_vault_note to get its current text, because proposed_content must be the note's WHOLE text after your change, not just the changed part. To create a brand-new note use write_vault_note.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Vault-relative path of the existing note, e.g. '10 Development/Tech Plans/Audio Analyzer.md'."
+      },
+      "proposed_content": {
+       "type": "string",
+       "description": "The complete text the note should have after the change."
+      },
+      "reason": {
+       "type": "string",
+       "description": "One or two sentences on what changed and why, shown at the top of the suggestion."
+      }
+     },
+     "required": [
+      "path",
+      "proposed_content",
+      "reason"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "read_attachment",
+    "description": "Re-read the extracted text of a document (PDF/text/markdown) or the transcript of a voice memo the user attached earlier in this conversation. Attached documents/voice memos are only visible to you for the turn they're attached on, not carried forward automatically \u2014 call this when the user refers back to one (e.g. 'what did that PDF say about X', 'check the invoice again', 'what did I say in that voice memo') and its content isn't already visible earlier in this conversation.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "filename": {
+       "type": "string",
+       "description": "The attachment's filename, or a fragment of it, if the user mentioned or it's otherwise known. Omit to get the most recently attached document/voice memo, or a list to choose from if more than one is attached in this conversation."
+      }
+     },
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "analyze_chords",
+    "description": "Detect the chord progression in a song or musical audio clip the user attached \u2014 not for a spoken voice memo. Use when the user asks things like 'what chords is this', 'what's the progression', 'work out the changes for this song'.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "filename": {
+       "type": "string",
+       "description": "The audio file's filename, or a fragment of it, if known. Omit to use the most recently attached audio, or a list to choose from if more than one is attached in this conversation."
+      }
+     },
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "pod_go_models",
+    "description": "Get the REAL Line 6 POD Go amp, cab and effect model names that fit a described guitar tone, so you can recommend a signal chain without an audio file. Use when the user asks how to get a song's/artist's/style's tone on their POD Go and no recording is attached: decide from what you know (or a web search) whether the tone is clean, crunch or high gain, then call this and pick from the names it returns (amp, cab and effects). Present the result as a best-guess starting point.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "gain": {
+       "type": "string",
+       "enum": [
+        "clean",
+        "crunch",
+        "high_gain"
+       ],
+       "description": "How much distortion the target tone has"
+      }
+     },
+     "required": [
+      "gain"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "web_search",
+    "description": "Search the web. Use for things you don't reliably know or that may have changed: what gear/amp/pedals an artist used on a song, product details, current facts. Returns titles, links and snippets; use read_webpage on a result if you need its full text.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "What to search for, e.g. 'The Midnights Heart Worth Breaking guitar amp pedals'"
+      },
+      "max_results": {
+       "type": "integer",
+       "description": "How many results (default 5, max 8)"
+      }
+     },
+     "required": [
+      "query"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "read_webpage",
+    "description": "Fetch one web page (a URL from web_search results or given by the user) and return its text.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "url": {
+       "type": "string",
+       "description": "The full http(s) URL"
+      }
+     },
+     "required": [
+      "url"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "transcribe_melody",
+    "description": "Transcribe the melody or riff played in a song or musical audio clip the user attached, as a sequence of note names \u2014 not for a spoken voice memo. Use when the user asks things like 'what notes is this riff', 'transcribe this melody', 'what's this lick'.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "filename": {
+       "type": "string",
+       "description": "The audio file's filename, or a fragment of it, if known. Omit to use the most recently attached audio, or a list to choose from if more than one is attached in this conversation."
+      }
+     },
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "suggest_pod_go_tone",
+    "description": "Analyze a recorded guitar/bass tone the user attached and suggest real Line 6 POD Go amp, cab, and effect models to get a similar sound \u2014 a best-guess starting point to dial in from, not an exact match. Use when the user asks things like 'what amp is this', 'how would I get this tone on my POD Go', 'help me recreate this sound'. Always use the real model names given in the tool's result \u2014 never invent a plausible-sounding one.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "filename": {
+       "type": "string",
+       "description": "The audio file's filename, or a fragment of it, if known. Omit to use the most recently attached audio, or a list to choose from if more than one is attached in this conversation."
+      }
+     },
+     "required": []
+    }
+   }
+  }
+ ],
+ "handlers": [
+  "activity_totals",
+  "add_chore",
+  "add_scratch_note",
+  "add_show",
+  "add_task",
+  "add_to_backlog",
+  "add_todo_item",
+  "analyze_chords",
+  "audio_job_status",
+  "cancel_audio_job",
+  "chore_status",
+  "complete_task",
+  "complete_todo_item",
+  "daily_numbers",
+  "forget_repo",
+  "generate_image",
+  "habit_status",
+  "lift_history",
+  "list_notes",
+  "list_recent_scratch_notes",
+  "list_tasks",
+  "list_todo_items",
+  "log_chore",
+  "log_habit",
+  "log_to_daily_note",
+  "pod_go_models",
+  "read_attachment",
+  "read_daily_note",
+  "read_vault_note",
+  "read_webpage",
+  "recall_project_memory",
+  "research_repo",
+  "save_project_memory",
+  "save_scratch_note_to_vault",
+  "search_scratch_notes",
+  "search_vault",
+  "show_status",
+  "start_audio_job",
+  "suggest_pod_go_tone",
+  "suggest_vault_edit",
+  "transcribe_melody",
+  "update_show",
+  "web_search",
+  "write_vault_note"
+ ],
+ "groups": {
+  "vault": [
+   "search_vault",
+   "list_notes",
+   "read_vault_note",
+   "write_vault_note",
+   "suggest_vault_edit",
+   "save_scratch_note_to_vault"
+  ],
+  "daily": [
+   "log_to_daily_note",
+   "read_daily_note"
+  ],
+  "dev_backlog": [
+   "add_to_backlog"
+  ],
+  "vst_memory": [
+   "save_project_memory",
+   "recall_project_memory"
+  ],
+  "board": [
+   "add_task",
+   "list_tasks",
+   "complete_task"
+  ],
+  "habits": [
+   "log_habit",
+   "habit_status"
+  ],
+  "chores": [
+   "log_chore",
+   "chore_status"
+  ],
+  "chore_add": [
+   "add_chore"
+  ],
+  "nutrition": [
+   "daily_numbers"
+  ],
+  "workouts": [
+   "lift_history",
+   "activity_totals"
+  ],
+  "shows": [
+   "show_status",
+   "update_show"
+  ],
+  "audio_jobs": [
+   "start_audio_job",
+   "audio_job_status"
+  ],
+  "audio_cancel": [
+   "cancel_audio_job"
+  ],
+  "show_add": [
+   "add_show"
+  ],
+  "todo": [
+   "add_todo_item",
+   "list_todo_items",
+   "complete_todo_item"
+  ],
+  "scratch_notes": [
+   "add_scratch_note",
+   "search_scratch_notes",
+   "list_recent_scratch_notes",
+   "save_scratch_note_to_vault"
+  ],
+  "repo_research": [
+   "research_repo",
+   "forget_repo"
+  ],
+  "image": [
+   "generate_image"
+  ],
+  "attachments": [
+   "read_attachment",
+   "analyze_chords",
+   "transcribe_melody",
+   "suggest_pod_go_tone"
+  ],
+  "pod_go": [
+   "pod_go_models",
+   "web_search",
+   "read_webpage"
+  ],
+  "web": [
+   "web_search",
+   "read_webpage"
+  ]
+ },
+ "keywords": {
+  "vault": [
+   "note",
+   "notes",
+   "vault",
+   "obsidian",
+   "folder"
+  ],
+  "daily": [
+   "daily",
+   "journal",
+   "log this",
+   "log that",
+   "log it",
+   "log to",
+   "today's note",
+   "todays note"
+  ],
+  "dev_backlog": [
+   "backlog",
+   "dev task",
+   "coding task",
+   "code task",
+   "bug"
+  ],
+  "vst_memory": [
+   "vst",
+   "plugin",
+   "project memory"
+  ],
+  "board": [
+   "board",
+   "task",
+   "quadrant",
+   "backlog"
+  ],
+  "habits": [
+   "habit",
+   "streak",
+   "meditat",
+   "exercis",
+   "practic",
+   "i weigh"
+  ],
+  "todo": [
+   "todo",
+   "to-do",
+   "to do",
+   "grocery",
+   "groceries",
+   "errand",
+   "remind me",
+   "checklist"
+  ],
+  "chores": [
+   "chore",
+   "dusted",
+   "dusting",
+   "cleaned",
+   "cleaning",
+   "descale",
+   "vacuum",
+   "mopped",
+   "mopping",
+   "scrubbed",
+   "washed the",
+   "changed the filter",
+   "replaced the filter",
+   "when did i last",
+   "last time i"
+  ],
+  "shows": [
+   "episode",
+   "season",
+   "watching",
+   "watched",
+   "to watch",
+   "watch list",
+   "watchlist",
+   "movie",
+   "tv show",
+   "series",
+   "entertainment",
+   "my list",
+   "recommend",
+   "should watch"
+  ],
+  "workouts": [
+   "workout",
+   "work out",
+   "worked out",
+   "gym",
+   "lift",
+   "personal best",
+   "personal record",
+   "bench",
+   "squat",
+   "deadlift",
+   "dead lift",
+   "curl",
+   "walk",
+   "miles",
+   "my activit",
+   "training volume",
+   "leg press",
+   "pull up",
+   "pullup",
+   "push up",
+   "shrug",
+   "lateral raise",
+   "extensions",
+   "my max",
+   "1rm"
+  ],
+  "nutrition": [
+   "weigh",
+   "weight",
+   "calorie",
+   "protein",
+   "carb",
+   "macro",
+   "deficit",
+   "surplus",
+   "burned",
+   "did i eat",
+   "i ate"
+  ],
+  "scratch_notes": [
+   "scratch",
+   "jot",
+   "write down",
+   "wrote down",
+   "jotted"
+  ],
+  "repo_research": [
+   "repo",
+   "repository",
+   "github",
+   "codebase",
+   "clone"
+  ],
+  "image": [
+   "image",
+   "picture",
+   "photo",
+   "draw",
+   "generate a"
+  ],
+  "attachments": [
+   "chord",
+   "melody",
+   "riff",
+   "transcribe",
+   "notes in this",
+   "tab",
+   "amp",
+   "tone",
+   "pod go",
+   "attached",
+   "attachment",
+   "voice memo",
+   "that pdf",
+   "that document",
+   "that file",
+   "recording",
+   "song"
+  ],
+  "pod_go": [
+   "pod go",
+   "podgo",
+   "amp model",
+   "guitar tone",
+   "guitar sound",
+   "patch",
+   "preset",
+   "my tone",
+   "this tone",
+   "that tone",
+   "sounds like",
+   "tone similar",
+   "similar tone"
+  ],
+  "web": [
+   "search the web",
+   "search online",
+   "search the internet",
+   "web search",
+   "google",
+   "look up",
+   "look it up",
+   "lookup",
+   "online",
+   "internet",
+   "on the web",
+   "find out",
+   "latest",
+   "news about"
+  ]
+ },
+ "selected": {
+  "what do my notes say about reverb | attachments=False": [
+   "search_vault",
+   "list_notes",
+   "write_vault_note",
+   "save_scratch_note_to_vault",
+   "read_vault_note",
+   "suggest_vault_edit"
+  ],
+  "log this to my journal | attachments=False": [
+   "log_to_daily_note",
+   "read_daily_note"
+  ],
+  "add a coding task to the backlog | attachments=False": [
+   "add_task",
+   "list_tasks",
+   "complete_task",
+   "add_to_backlog"
+  ],
+  "save to project memory for the vst | attachments=False": [
+   "save_project_memory",
+   "recall_project_memory"
+  ],
+  "add a task to the board | attachments=False": [
+   "add_task",
+   "list_tasks",
+   "complete_task"
+  ],
+  "did I hit my streak | attachments=False": [
+   "log_habit",
+   "habit_status"
+  ],
+  "add milk to the grocery todo | attachments=False": [
+   "add_todo_item",
+   "list_todo_items",
+   "complete_todo_item"
+  ],
+  "I dusted the fans | attachments=False": [
+   "log_chore",
+   "chore_status"
+  ],
+  "add a chore to track | attachments=False": [
+   "log_chore",
+   "chore_status",
+   "add_chore"
+  ],
+  "I'm watching episode 3 | attachments=False": [
+   "show_status",
+   "update_show"
+  ],
+  "add Dark Matter to my list | attachments=False": [
+   "show_status",
+   "update_show",
+   "add_show",
+   "add_todo_item",
+   "list_todo_items",
+   "complete_todo_item"
+  ],
+  "what was my bench personal best at the gym | attachments=False": [
+   "lift_history",
+   "activity_totals"
+  ],
+  "how many calories and protein yesterday | attachments=False": [
+   "daily_numbers"
+  ],
+  "jot this down in scratch | attachments=False": [
+   "add_scratch_note",
+   "search_scratch_notes",
+   "list_recent_scratch_notes",
+   "save_scratch_note_to_vault"
+  ],
+  "clone the repo on github | attachments=False": [
+   "research_repo",
+   "forget_repo"
+  ],
+  "draw me a picture | attachments=False": [
+   "generate_image"
+  ],
+  "what chords are in that song | attachments=False": [
+   "read_attachment",
+   "analyze_chords",
+   "transcribe_melody",
+   "suggest_pod_go_tone"
+  ],
+  "a guitar tone like this, pod go patch | attachments=False": [
+   "read_attachment",
+   "analyze_chords",
+   "pod_go_models",
+   "web_search",
+   "read_webpage",
+   "transcribe_melody",
+   "suggest_pod_go_tone"
+  ],
+  "search the web for the latest news | attachments=False": [
+   "web_search",
+   "read_webpage"
+  ],
+  "split the stems on this song | attachments=False": [
+   "start_audio_job",
+   "audio_job_status",
+   "read_attachment",
+   "analyze_chords",
+   "transcribe_melody",
+   "suggest_pod_go_tone"
+  ],
+  "cancel the stems job | attachments=False": [
+   "start_audio_job",
+   "audio_job_status",
+   "cancel_audio_job"
+  ],
+  "hello there | attachments=False": [],
+  "hello there | attachments=True": [
+   "read_attachment",
+   "analyze_chords",
+   "transcribe_melody",
+   "suggest_pod_go_tone"
+  ]
+ },
+ "with_audio_tools": {
+  "split this": [
+   "start_audio_job",
+   "audio_job_status"
+  ],
+  "cancel it please": [
+   "start_audio_job",
+   "audio_job_status",
+   "cancel_audio_job"
+  ]
+ }
+}
