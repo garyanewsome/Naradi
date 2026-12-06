@@ -31,7 +31,7 @@ app/
     notes.py
     tasks.py
     trackers/      # habits.py, amounts.py, tallies.py, one router in __init__.py
-    todo.py        # then todo/ (lists, items, recurrence, agenda) after card 7
+    todo/          # schema, lists, items, recurrence, agenda (split in card 7)
   tools/           # chat tools, one file per group, each registers its own tools + keywords
   main.py          # app creation, middleware, include_router calls only
 frontend/src/
@@ -92,6 +92,7 @@ with the data function they call (`skip_todo_item` did).
 `recurrence.py` (weekday and interval maths, skip, the check-off history) and
 `agenda.py`, and break `update_todo_item` into small named functions while
 keeping the `test_todo_*` tests green.
+Done: `todo/` has `schema.py`, `lists.py`, `items.py`, `recurrence.py` and `agenda.py`, one router in `__init__.py`; `update_todo_item` is now `_exclusive_recurrence`, `_completion_reset`, `_changed_fields` and `_save_item` (the repeat date maths is `recurrence.due_after_completion`). The other 32 functions moved verbatim.
 
 **8. Chat tools.** Turn `tools.py` into a `tools/` package: one file per group
 (vault, tasks, habits, chores, workouts, audio, shows, todo, notes, research,
