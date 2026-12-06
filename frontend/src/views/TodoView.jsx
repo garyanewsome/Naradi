@@ -16,6 +16,7 @@ import {
 import { AddItemModal } from '../components/todo/AddItemModal.jsx';
 import { AgendaView } from '../components/todo/AgendaView.jsx';
 import { ListPicker } from '../components/todo/ListPicker.jsx';
+import { SearchBox, SearchResults, useTodoSearch } from '../components/todo/TodoSearch.jsx';
 import { TodoItemRow } from '../components/todo/TodoItemRow.jsx';
 import { ITEM_DRAG_TYPE } from '../components/todo/constants.js';
 
@@ -31,6 +32,9 @@ export default function TodoView({ onOpenDrawer, onAttentionChange }) {
   const [dragOverItemId, setDragOverItemId] = useState(null);
   const [draggingItemId, setDraggingItemId] = useState(null);
   const [agenda, setAgenda] = useState({ overdue: [], due_today: [], tomorrow: [] });
+  const [query, setQuery] = useState('');
+  const [focusItem, setFocusItem] = useState(null); // an item to scroll to once its list has loaded
+  const search = useTodoSearch(query);
   const isMobile = useIsMobile();
   const activeIdRef = useRef(null);
   activeIdRef.current = activeId;
@@ -71,6 +75,22 @@ export default function TodoView({ onOpenDrawer, onAttentionChange }) {
   useEffect(() => {
     onAttentionChange?.({ dueToday, overdue });
   }, [dueToday, overdue, onAttentionChange]);
+
+  useEffect(() => {
+    if (focusItem === null) return;
+    const row = document.querySelector(`[data-item-id="${focusItem}"]`);
+    if (!row) return;
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    row.animate?.([{ boxShadow: '0 0 0 3px var(--accent)' }, { boxShadow: '0 0 0 0 transparent' }], { duration: 1600 });
+    setFocusItem(null);
+  }, [focusItem, items]);
+
+  function openSearchHit(item) {
+    setQuery('');
+    if (item.done) setHideDone(false);
+    setActiveId(item.list_id);
+    setFocusItem(item.id);
+  }
 
   async function refreshAgenda() {
     try {
@@ -342,12 +362,12 @@ export default function TodoView({ onOpenDrawer, onAttentionChange }) {
     <div className="todo-surface" style={{ flex: 1, display: 'flex', minWidth: 0 }}>
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         <TopBar title="Todo" subtitle={isAgenda ? (activeId === 'today' ? 'Today' : 'Tomorrow') : activeList ? activeList.name : undefined} onOpenDrawer={onOpenDrawer}>
+          <SearchBox value={query} onChange={setQuery} />
           {isMobile && (
             <button
               onClick={() => setPickerOpen(true)}
               aria-label="Open lists"
               style={{
-                marginLeft: 'auto',
                 width: 34,
                 height: 34,
                 flexShrink: 0,
@@ -366,7 +386,9 @@ export default function TodoView({ onOpenDrawer, onAttentionChange }) {
           )}
         </TopBar>
 
-        {isAgenda ? (
+        {query.trim() ? (
+          <SearchResults search={search} onPick={openSearchHit} isMobile={isMobile} />
+        ) : isAgenda ? (
           <AgendaView
             isMobile={isMobile}
             renderRow={renderAgendaRow}

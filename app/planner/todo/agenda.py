@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from app.planner import core
 from app.planner.core import _connect
@@ -47,3 +47,34 @@ def list_agenda_items() -> dict:
 @router.get("/todo-items/agenda")
 def get_todo_agenda():
     return list_agenda_items()
+
+
+MAX_SEARCH_RESULTS = 50
+
+
+def search_items(query: str) -> list[dict]:
+    """Items on any list whose text has every word typed, in any order, ignoring
+    case. Open items first, then by list order; each carries its list's name."""
+    words = [w for w in query.split() if w]
+    if not words:
+        return []
+    # % and _ in what was typed are text, not wildcards.
+    patterns = ["%" + w.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" for w in words]
+    with _connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT i.id, i.list_id, l.name AS list_name, i.text, i.done, i.due_date
+            FROM todo_items i
+            JOIN todo_lists l ON l.id = i.list_id
+            WHERE i.text ILIKE ALL(%s)
+            ORDER BY i.done, l.position, i.position
+            LIMIT %s
+            """,
+            (patterns, MAX_SEARCH_RESULTS),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+@router.get("/todo-items/search")
+def get_todo_search(q: str = Query("", max_length=200)):
+    return search_items(q)

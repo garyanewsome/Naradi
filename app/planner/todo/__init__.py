@@ -13,7 +13,7 @@ Everything callers used from the old single todo.py is re-exported here."""
 from fastapi import APIRouter
 
 from app.planner.todo import agenda, items, lists, recurrence
-from app.planner.todo.agenda import get_todo_agenda, list_agenda_items  # noqa: F401
+from app.planner.todo.agenda import get_todo_agenda, get_todo_search, list_agenda_items, search_items  # noqa: F401
 from app.planner.todo.items import (  # noqa: F401
     TodoItemRequest,
     TodoItemUpdateRequest,

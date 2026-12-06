@@ -30,7 +30,7 @@ class PureTests(unittest.TestCase):
             paths,
             {("GET", "/todo-lists"), ("POST", "/todo-lists"), ("PATCH", "/todo-lists/{list_id}"), ("DELETE", "/todo-lists/{list_id}"),
              ("GET", "/todo-lists/{list_id}/items"), ("POST", "/todo-lists/{list_id}/items"), ("PATCH", "/todo-items/{item_id}"),
-             ("GET", "/todo-items/agenda"), ("POST", "/todo-items/{item_id}/skip"), ("DELETE", "/todo-items/{item_id}")},
+             ("GET", "/todo-items/agenda"), ("GET", "/todo-items/search"), ("POST", "/todo-items/{item_id}/skip"), ("DELETE", "/todo-items/{item_id}")},
         )
 
     def test_no_route_handler_shares_a_name_with_another_function(self):
