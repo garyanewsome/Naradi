@@ -23,6 +23,21 @@ class PureTests(unittest.TestCase):
         with mock.patch.object(core, "_today", return_value=date(2026, 1, 2)):
             self.assertEqual(planner_db._today(), date(2026, 1, 2))
 
+    def test_everything_that_uses_planner_db_still_finds_it(self):
+        # The scheduled recap broke after a refactor moved planner_db._TZ and
+        # nothing noticed. Every `planner_db.<name>` anywhere must exist.
+        import ast
+        import pathlib
+
+        root = pathlib.Path(__file__).resolve().parent.parent
+        missing = {}
+        for path in [*root.glob("app/**/*.py"), *root.glob("tests/*.py")]:
+            for node in ast.walk(ast.parse(path.read_text())):
+                if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "planner_db":
+                    if not hasattr(planner_db, node.attr):
+                        missing.setdefault(node.attr, set()).add(str(path.relative_to(root)))
+        self.assertEqual(missing, {})
+
     def test_today_is_a_date(self):
         self.assertIsInstance(core._today(), date)
 

@@ -17,6 +17,7 @@ from fastapi import APIRouter, HTTPException
 from psycopg.types.json import Jsonb
 
 from app import planner_db, recap_facts
+from app.planner import core
 from app.config import CHAT_MODEL, OLLAMA_HOST, OLLAMA_NUM_CTX, RECAP_FOLDER, VAULT_KEEPER_URL
 from app.trends import monday_of
 
@@ -30,7 +31,7 @@ _lock = threading.Lock()
 
 
 def _now() -> datetime:
-    return datetime.now(planner_db._TZ)
+    return datetime.now(core._TZ)
 
 
 def due_week(now: datetime) -> date:
