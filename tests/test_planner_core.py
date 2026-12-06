@@ -1,0 +1,70 @@
+import os
+import unittest
+from datetime import date
+from unittest import mock
+
+TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
+if TEST_DB_URL:
+    os.environ["PLANNER_DB_URL"] = TEST_DB_URL
+
+from app import planner_db
+from app.planner import core, settings
+
+
+class PureTests(unittest.TestCase):
+    def test_planner_db_still_offers_what_moved(self):
+        # Callers keep using planner_db.xxx while the split happens.
+        self.assertIs(planner_db._connect, core._connect)
+        self.assertIs(planner_db._today, core._today)
+        self.assertIs(planner_db.init_planner_db, core.init_planner_db)
+        self.assertIs(planner_db.get_setting, settings.get_setting)
+        self.assertIs(planner_db.set_setting, settings.set_setting)
+
+    def test_today_is_a_date(self):
+        self.assertIsInstance(core._today(), date)
+
+    def test_connect_uses_the_url_in_core(self):
+        with mock.patch.object(core, "PLANNER_DB_URL", "postgresql://elsewhere/db"), mock.patch.object(core.psycopg, "connect") as connect:
+            with core._connect():
+                pass
+        self.assertEqual(connect.call_args.args[0], "postgresql://elsewhere/db")
+        connect.return_value.commit.assert_called_once()
+        connect.return_value.close.assert_called_once()
+
+    def test_setup_steps_run_in_a_fixed_order_with_settings_last(self):
+        steps = core.table_setup_steps()
+        self.assertEqual(steps[0], planner_db._init_remaining_tables)
+        self.assertEqual(steps[-1], settings.init_tables)
+
+
+@unittest.skipUnless(TEST_DB_URL, "PLANNER_TEST_DB_URL not set")
+class SettingsTests(unittest.TestCase):
+    KEY = "test_planner_core_key"
+
+    def setUp(self):
+        planner_db.init_planner_db()
+        self.addCleanup(self.clear)
+        self.clear()
+
+    def clear(self):
+        with core._connect() as conn:
+            conn.execute("DELETE FROM app_settings WHERE key = %s", (self.KEY,))
+
+    def test_missing_key_gives_the_default(self):
+        self.assertIsNone(settings.get_setting(self.KEY))
+        self.assertEqual(settings.get_setting(self.KEY, "fallback"), "fallback")
+
+    def test_set_then_get_then_replace(self):
+        settings.set_setting(self.KEY, {"a": [1, 2]})
+        self.assertEqual(settings.get_setting(self.KEY), {"a": [1, 2]})
+        settings.set_setting(self.KEY, False)
+        self.assertIs(planner_db.get_setting(self.KEY, True), False)
+
+    def test_init_is_safe_to_repeat(self):
+        settings.set_setting(self.KEY, "kept")
+        planner_db.init_planner_db()
+        self.assertEqual(settings.get_setting(self.KEY), "kept")
+
+
+if __name__ == "__main__":
+    unittest.main()

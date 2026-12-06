@@ -4,541 +4,509 @@ Hindsight deliberately: Hindsight is semantic recall over durable facts,
 not a place for structured, constantly-mutating state like task status
 or habit streaks."""
 
-from contextlib import contextmanager
-from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import date, timedelta
 
-import psycopg
-from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from app.config import APP_TIMEZONE, PLANNER_DB_URL
-
-_TZ = ZoneInfo(APP_TIMEZONE)
-
-
-def _today() -> date:
-    # Never date.today() here — see APP_TIMEZONE's comment in config.py.
-    # That's naive to the system clock's timezone, which is UTC in the pod
-    # regardless of the host's actual local time.
-    return datetime.now(_TZ).date()
+# Moved into app/planner/ (docs/refactor-plan.md). Re-exported so every
+# `planner_db.xxx` caller keeps working until the facade is removed.
+from app.planner.core import PLANNER_DB_URL, _connect, _today, init_planner_db  # noqa: F401
+from app.planner.settings import get_setting, set_setting  # noqa: F401
 
 
-@contextmanager
-def _connect():
-    conn = psycopg.connect(PLANNER_DB_URL, row_factory=dict_row)
-    try:
-        yield conn
-        conn.commit()
-    finally:
-        conn.close()
+def _init_remaining_tables(conn) -> None:
+    """Creates the tables of every feature not yet moved into app/planner/."""
+    # NEVER drop/recreate a table here to "handle" a schema change, no
+    # matter how early-stage this looks. An earlier version of this
+    # function did exactly that (drop tasks if it predated the quadrant
+    # column, again if it predated position) on the reasoning that no
+    # real data existed yet to lose — true the first time, false by the
+    # second: it silently deleted a real, in-use set of tasks on a
+    # routine deploy, with no backup to recover from. Any future schema
+    # change adds columns additively (ALTER TABLE ... ADD COLUMN IF NOT
+    # EXISTS, with a backfill UPDATE if existing rows need real values,
+    # never a default that discards information) and touches existing
+    # rows only to migrate their data forward, never to wipe them.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS tasks (
+            id SERIAL PRIMARY KEY,
+            title TEXT NOT NULL,
+            notes TEXT,
+            quadrant TEXT NOT NULL CHECK (quadrant IN ('do', 'schedule', 'next', 'backlog')),
+            status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done')),
+            due_date DATE,
+            position DOUBLE PRECISION NOT NULL DEFAULT 0,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            completed_at TIMESTAMPTZ
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS habits (
+            id SERIAL PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS habit_logs (
+            id SERIAL PRIMARY KEY,
+            habit_id INTEGER NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
+            logged_date DATE NOT NULL,
+            UNIQUE (habit_id, logged_date)
+        )
+        """
+    )
+    # Habits that count something (app/habit_amounts.py). A unit turns
+    # counting on; each logged day then holds one number.
+    conn.execute(
+        """
+        ALTER TABLE habits
+            ADD COLUMN IF NOT EXISTS unit TEXT,
+            ADD COLUMN IF NOT EXISTS add_up BOOLEAN NOT NULL DEFAULT true,
+            ADD COLUMN IF NOT EXISTS hide_streak BOOLEAN NOT NULL DEFAULT false
+        """
+    )
+    conn.execute("ALTER TABLE habit_logs ADD COLUMN IF NOT EXISTS amount NUMERIC(10, 2)")
+    # Hand-set order on the Habits tab; habits never ordered sort last, by name.
+    conn.execute("ALTER TABLE habits ADD COLUMN IF NOT EXISTS position INTEGER")
+    from app import tallies
 
-
-def init_planner_db() -> None:
-    with _connect() as conn:
-        # NEVER drop/recreate a table here to "handle" a schema change, no
-        # matter how early-stage this looks. An earlier version of this
-        # function did exactly that (drop tasks if it predated the quadrant
-        # column, again if it predated position) on the reasoning that no
-        # real data existed yet to lose — true the first time, false by the
-        # second: it silently deleted a real, in-use set of tasks on a
-        # routine deploy, with no backup to recover from. Any future schema
-        # change adds columns additively (ALTER TABLE ... ADD COLUMN IF NOT
-        # EXISTS, with a backfill UPDATE if existing rows need real values,
-        # never a default that discards information) and touches existing
-        # rows only to migrate their data forward, never to wipe them.
+    tallies.init_tables(conn)
+    # Daily body and food numbers (app/daily_log.py). Weight is in pounds.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS daily_log (
+            log_date DATE PRIMARY KEY,
+            weight NUMERIC(6, 2),
+            burned_total INTEGER,
+            burned_active INTEGER,
+            calories_in INTEGER,
+            protein_g NUMERIC(6, 1),
+            carbs_g NUMERIC(6, 1),
+            fat_g NUMERIC(6, 1),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    # What the daily note also records (app/daily_import.py).
+    conn.execute(
+        """
+        ALTER TABLE daily_log
+            ADD COLUMN IF NOT EXISTS weight_pf NUMERIC(6, 2),
+            ADD COLUMN IF NOT EXISTS calories_partial BOOLEAN NOT NULL DEFAULT false,
+            ADD COLUMN IF NOT EXISTS weight_note TEXT,
+            ADD COLUMN IF NOT EXISTS weight_pf_note TEXT,
+            ADD COLUMN IF NOT EXISTS calories_as_of TEXT,
+            ADD COLUMN IF NOT EXISTS body_note TEXT,
+            ADD COLUMN IF NOT EXISTS gym_session TEXT,
+            ADD COLUMN IF NOT EXISTS gym_note TEXT
+        """
+    )
+    # What the daily notes last said, so an automatic import can tell a
+    # change in a note from a correction made in Naradi.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS daily_note_seen (
+            log_date DATE NOT NULL,
+            field TEXT NOT NULL,
+            value JSONB,
+            PRIMARY KEY (log_date, field)
+        )
+        """
+    )
+    # Spreadsheet import warnings the user has dismissed, by their text.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS sheet_warning_dismissals (
+            warning TEXT PRIMARY KEY,
+            dismissed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    # Deliberately separate from `tasks` — a plain everyday checklist
+    # (groceries, errands), kept simple on purpose so it never grows
+    # the quadrant/notes/due-date machinery that makes sense for the
+    # music-production/dev task board but would just be friction here.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS todo_lists (
+            id SERIAL PRIMARY KEY,
+            name TEXT NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS todo_items (
+            id SERIAL PRIMARY KEY,
+            list_id INTEGER NOT NULL REFERENCES todo_lists(id) ON DELETE CASCADE,
+            text TEXT NOT NULL,
+            done BOOLEAN NOT NULL DEFAULT false,
+            due_date DATE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    conn.execute("ALTER TABLE todo_items ADD COLUMN IF NOT EXISTS due_date DATE")
+    # Additive, same as tasks' own position column above — backfilled
+    # below rather than defaulted to 0, so existing lists/items don't
+    # all collapse onto the same position (they'd still *render* in a
+    # reasonable order via the id/created_at tiebreak, but the first
+    # drag-reorder on any of them would be starting from a meaningless
+    # value instead of their actual current order).
+    conn.execute("ALTER TABLE todo_lists ADD COLUMN IF NOT EXISTS position DOUBLE PRECISION")
+    conn.execute("ALTER TABLE todo_items ADD COLUMN IF NOT EXISTS position DOUBLE PRECISION")
+    conn.execute(
+        """
+        UPDATE todo_lists SET position = sub.rn
+        FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY created_at) AS rn FROM todo_lists) sub
+        WHERE todo_lists.id = sub.id AND todo_lists.position IS NULL
+        """
+    )
+    conn.execute(
+        """
+        UPDATE todo_items SET position = sub.rn
+        FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY list_id ORDER BY created_at) AS rn FROM todo_items) sub
+        WHERE todo_items.id = sub.id AND todo_items.position IS NULL
+        """
+    )
+    # NULL = one-off (the default/common case); a positive integer = an
+    # item that, on completion, resets itself to open with due_date
+    # pushed out that many days from today rather than staying checked
+    # off — "take out trash every 3 days" without needing the full
+    # streak-tracking machinery habits already own (a recurring todo
+    # doesn't need a log of every past completion, just "when's it due
+    # next").
+    conn.execute("ALTER TABLE todo_items ADD COLUMN IF NOT EXISTS recurrence_days INTEGER")
+    # The other recurrence mode: specific days of the week ("every Mon/
+    # Wed/Fri") instead of a fixed N-day interval. Comma-separated ISO
+    # weekday numbers (1=Monday..7=Sunday), e.g. "1,3,5" — a plain TEXT
+    # column rather than a Postgres array so it round-trips through
+    # Python as a single string with zero type-adapter fuss. The two
+    # recurrence modes are mutually exclusive on a given item (see
+    # update_todo_item); NULL here means "not using this mode."
+    conn.execute("ALTER TABLE todo_items ADD COLUMN IF NOT EXISTS recurrence_weekdays TEXT")
+    # Every Obsidian task the nightly import (app/vault_tasks.py) has
+    # ever brought in, keyed by a hash of its normalized text. Kept
+    # separately from todo_items on purpose: a task you complete OR
+    # delete in Naradi must never get re-imported the next night just
+    # because it's still an open checkbox in the vault, so "already
+    # imported" can't be inferred from whether the item still exists.
+    # todo_item_id is informational only — no FK, so deleting the item
+    # (or its whole list) doesn't take the tombstone with it.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS vault_task_imports (
+            task_key TEXT PRIMARY KEY,
+            todo_item_id INTEGER,
+            imported_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    # One row per check-off, for history and charts. A column on
+    # todo_items couldn't do this: a recurring item resets to open when
+    # completed, so each completion needs its own row. Item text and list
+    # name are copied, and there is no FK, so history survives renames
+    # and deletes. History starts when this table first exists.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS todo_completions (
+            id SERIAL PRIMARY KEY,
+            item_id INTEGER NOT NULL,
+            item_text TEXT NOT NULL,
+            list_name TEXT NOT NULL,
+            completed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    # Workout log (app/workouts.py, app/workout_import.py). Pastes are
+    # kept verbatim so entries can be re-read if the parser improves;
+    # lift_sets and walks are the current parsed state of each day. A
+    # lift set comes from either a paste or a spreadsheet workout.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS workout_programs (
+            id SERIAL PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS workouts (
+            id SERIAL PRIMARY KEY,
+            program_id INTEGER NOT NULL REFERENCES workout_programs(id),
+            session_name TEXT NOT NULL,
+            workout_date DATE NOT NULL,
+            source_file TEXT,
+            imported_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            UNIQUE (workout_date, session_name)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS exercise_aliases (
+            alias_key TEXT PRIMARY KEY,
+            canonical TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS workout_pastes (
+            id SERIAL PRIMARY KEY,
+            raw_text TEXT NOT NULL,
+            saved_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS lift_sets (
+            id SERIAL PRIMARY KEY,
+            paste_id INTEGER REFERENCES workout_pastes(id),
+            workout_id INTEGER REFERENCES workouts(id),
+            workout_date DATE NOT NULL,
+            position INTEGER NOT NULL,
+            exercise TEXT NOT NULL,
+            bodyweight BOOLEAN NOT NULL DEFAULT false,
+            weight NUMERIC(8, 2),
+            weight_unit TEXT CHECK (weight_unit IN ('lb', 'kg')),
+            reps INTEGER NOT NULL,
+            -- Spreadsheet detail. weight above is always the full load;
+            -- per_side and base_weight are set for plate machines.
+            exercise_order INTEGER,
+            set_type TEXT,
+            target TEXT,
+            planned_sets INTEGER,
+            superset BOOLEAN NOT NULL DEFAULT false,
+            per_side NUMERIC(8, 2),
+            base_weight NUMERIC(8, 2),
+            base_kind TEXT,
+            reps_raw TEXT,
+            myo BOOLEAN NOT NULL DEFAULT false,
+            note TEXT
+        )
+        """
+    )
+    # The Myo column's text, and its split of reps (the total) into full,
+    # rest-pause and partial reps. NULL where no split was recorded.
+    conn.execute(
+        """
+        ALTER TABLE lift_sets
+            ADD COLUMN IF NOT EXISTS myo_raw TEXT,
+            ADD COLUMN IF NOT EXISTS full_reps INTEGER,
+            ADD COLUMN IF NOT EXISTS rest_pause_reps INTEGER,
+            ADD COLUMN IF NOT EXISTS partial_reps INTEGER
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS walks (
+            id SERIAL PRIMARY KEY,
+            paste_id INTEGER NOT NULL REFERENCES workout_pastes(id),
+            workout_date DATE NOT NULL,
+            position INTEGER NOT NULL,
+            activity TEXT NOT NULL,
+            distance NUMERIC(8, 2),
+            distance_unit TEXT CHECK (distance_unit IN ('mi', 'km')),
+            duration_seconds INTEGER
+        )
+        """
+    )
+    # Everything that isn't lifting: walks, rides, holds (app/activities.py
+    # and walk lines in a paste). Replaces the walks table above, which is
+    # no longer written; its rows are copied across once, when this table
+    # is first created, so a deleted entry never comes back.
+    first_time = conn.execute("SELECT to_regclass('activities') AS found").fetchone()["found"] is None
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS activities (
+            id SERIAL PRIMARY KEY,
+            paste_id INTEGER REFERENCES workout_pastes(id),
+            activity_date DATE NOT NULL,
+            activity TEXT NOT NULL,
+            distance NUMERIC(8, 2),
+            distance_unit TEXT CHECK (distance_unit IN ('mi', 'km')),
+            duration_seconds INTEGER,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    if first_time:
         conn.execute(
             """
-            CREATE TABLE IF NOT EXISTS tasks (
-                id SERIAL PRIMARY KEY,
-                title TEXT NOT NULL,
-                notes TEXT,
-                quadrant TEXT NOT NULL CHECK (quadrant IN ('do', 'schedule', 'next', 'backlog')),
-                status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done')),
-                due_date DATE,
-                position DOUBLE PRECISION NOT NULL DEFAULT 0,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                completed_at TIMESTAMPTZ
-            )
+            INSERT INTO activities (paste_id, activity_date, activity, distance, distance_unit, duration_seconds)
+            SELECT paste_id, workout_date, activity, distance, distance_unit, duration_seconds
+            FROM walks ORDER BY workout_date, position
             """
         )
+    # Where an activity came from, so a re-import only replaces its own.
+    conn.execute("ALTER TABLE activities ADD COLUMN IF NOT EXISTS source TEXT")
+    # Chores (app/chores.py): never finished, so they only have a log of
+    # the days they were done.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS chores (
+            id SERIAL PRIMARY KEY,
+            name TEXT NOT NULL,
+            every_days INTEGER,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS chore_logs (
+            chore_id INTEGER NOT NULL REFERENCES chores(id) ON DELETE CASCADE,
+            done_date DATE NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            PRIMARY KEY (chore_id, done_date)
+        )
+        """
+    )
+    # Weekly recaps (app/recap.py). vault_markdown is what the vault note
+    # holds, to tell when the recap has been updated since.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS recaps (
+            week_start DATE PRIMARY KEY,
+            facts JSONB NOT NULL,
+            summary TEXT,
+            markdown TEXT NOT NULL,
+            generated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            vault_path TEXT,
+            vault_markdown TEXT,
+            vault_error TEXT
+        )
+        """
+    )
+    # Saved vault paths follow the notes: recaps moved under "01 Hermes"
+    # (2026-11-26), and that folder became "01 Naradi" with the rename.
+    conn.execute(
+        """
+        UPDATE recaps SET vault_path = replace(vault_path, '40 Personal/Weekly Recaps/', '01 Naradi/Weekly Recaps/')
+        WHERE vault_path LIKE '40 Personal/Weekly Recaps/%'
+        """
+    )
+    conn.execute(
+        """
+        UPDATE recaps SET vault_path = '01 Naradi/' || substr(vault_path, length('01 Hermes/') + 1)
+        WHERE vault_path LIKE '01 Hermes/%'
+        """
+    )
+    # TV and movies (app/entertainment.py).
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS entertainment (
+            id SERIAL PRIMARY KEY,
+            title TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('tv', 'movie')),
+            group_name TEXT,
+            status TEXT NOT NULL CHECK (status IN ('want', 'watching', 'waiting', 'paused', 'done')),
+            season INTEGER,
+            episode INTEGER,
+            return_date DATE,
+            where_to_watch TEXT,
+            note TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+        """
+    )
+    # "Recommended": things others suggested, kept apart from what was
+    # logged by choice. Widens the status check; no rows are touched.
+    conn.execute("ALTER TABLE entertainment ADD COLUMN IF NOT EXISTS recommended_by TEXT")
+    allowed = conn.execute(
+        """
+        SELECT pg_get_constraintdef(oid) AS rule FROM pg_constraint
+        WHERE conrelid = 'entertainment'::regclass AND conname = 'entertainment_status_check'
+        """
+    ).fetchone()
+    if allowed is None or "recommended" not in allowed["rule"]:
+        # One statement, so there is no moment without a check.
         conn.execute(
             """
-            CREATE TABLE IF NOT EXISTS habits (
-                id SERIAL PRIMARY KEY,
-                name TEXT NOT NULL UNIQUE,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-            )
+            ALTER TABLE entertainment
+                DROP CONSTRAINT IF EXISTS entertainment_status_check,
+                ADD CONSTRAINT entertainment_status_check
+                    CHECK (status IN ('recommended', 'want', 'watching', 'waiting', 'paused', 'done'))
             """
         )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS habit_logs (
-                id SERIAL PRIMARY KEY,
-                habit_id INTEGER NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
-                logged_date DATE NOT NULL,
-                UNIQUE (habit_id, logged_date)
-            )
-            """
+    # Simplenote-style scratchpad — no title field, the first line of
+    # `content` serves as the title in the list. A quick-capture spot
+    # for ideas on the go, meant to get copied into Obsidian later, not
+    # to replace it.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS notes (
+            id SERIAL PRIMARY KEY,
+            content TEXT NOT NULL DEFAULT '',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
         )
-        # Habits that count something (app/habit_amounts.py). A unit turns
-        # counting on; each logged day then holds one number.
-        conn.execute(
-            """
-            ALTER TABLE habits
-                ADD COLUMN IF NOT EXISTS unit TEXT,
-                ADD COLUMN IF NOT EXISTS add_up BOOLEAN NOT NULL DEFAULT true,
-                ADD COLUMN IF NOT EXISTS hide_streak BOOLEAN NOT NULL DEFAULT false
-            """
+        """
+    )
+    # Which scratch notes have been copied into the Obsidian vault, and
+    # where. Keeps a double click or a repeated chat request from filing
+    # the same note twice, and lets the Notes page show it. Cascades, so
+    # deleting a scratch note never leaves a stale row.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS note_vault_exports (
+            note_id INTEGER PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
+            vault_path TEXT NOT NULL,
+            exported_at TIMESTAMPTZ NOT NULL DEFAULT now()
         )
-        conn.execute("ALTER TABLE habit_logs ADD COLUMN IF NOT EXISTS amount NUMERIC(10, 2)")
-        # Hand-set order on the Habits tab; habits never ordered sort last, by name.
-        conn.execute("ALTER TABLE habits ADD COLUMN IF NOT EXISTS position INTEGER")
-        from app import tallies
-
-        tallies.init_tables(conn)
-        # Daily body and food numbers (app/daily_log.py). Weight is in pounds.
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS daily_log (
-                log_date DATE PRIMARY KEY,
-                weight NUMERIC(6, 2),
-                burned_total INTEGER,
-                burned_active INTEGER,
-                calories_in INTEGER,
-                protein_g NUMERIC(6, 1),
-                carbs_g NUMERIC(6, 1),
-                fat_g NUMERIC(6, 1),
-                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-            )
-            """
+        """
+    )
+    conn.execute(
+        """
+        UPDATE note_vault_exports SET vault_path = '01 Naradi/' || substr(vault_path, length('01 Hermes/') + 1)
+        WHERE vault_path LIKE '01 Hermes/%'
+        """
+    )
+    # Hand-arranged order for the notes list (lowest first). Additive and
+    # backfilled from the old "most recently edited first" order, so the
+    # list looks exactly the same the moment this ships. Editing a note no
+    # longer moves it — only dragging does, and new notes go to the top.
+    conn.execute("ALTER TABLE notes ADD COLUMN IF NOT EXISTS position DOUBLE PRECISION")
+    conn.execute(
+        """
+        UPDATE notes SET position = sub.rn
+        FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY updated_at DESC, id DESC) AS rn FROM notes) sub
+        WHERE notes.id = sub.id AND notes.position IS NULL
+        """
+    )
+    # A fixed logical canvas size (width/height, independent of whatever
+    # device you're drawing on) so a sketch's coordinate space — and its
+    # exports — stay consistent whether it was started on the tablet or
+    # opened later on a phone. `strokes` is a JSON array of
+    # {tool, color, width, points: [{x, y, pressure}, ...]} — vector,
+    # not a raster snapshot, so it can be re-rendered at any size and
+    # exported as SVG or PNG on demand instead of only ever being a flat
+    # image.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS sketches (
+            id SERIAL PRIMARY KEY,
+            title TEXT,
+            width INTEGER NOT NULL,
+            height INTEGER NOT NULL,
+            strokes JSONB NOT NULL DEFAULT '[]',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
         )
-        # What the daily note also records (app/daily_import.py).
-        conn.execute(
-            """
-            ALTER TABLE daily_log
-                ADD COLUMN IF NOT EXISTS weight_pf NUMERIC(6, 2),
-                ADD COLUMN IF NOT EXISTS calories_partial BOOLEAN NOT NULL DEFAULT false,
-                ADD COLUMN IF NOT EXISTS weight_note TEXT,
-                ADD COLUMN IF NOT EXISTS weight_pf_note TEXT,
-                ADD COLUMN IF NOT EXISTS calories_as_of TEXT,
-                ADD COLUMN IF NOT EXISTS body_note TEXT,
-                ADD COLUMN IF NOT EXISTS gym_session TEXT,
-                ADD COLUMN IF NOT EXISTS gym_note TEXT
-            """
-        )
-        # What the daily notes last said, so an automatic import can tell a
-        # change in a note from a correction made in Naradi.
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS daily_note_seen (
-                log_date DATE NOT NULL,
-                field TEXT NOT NULL,
-                value JSONB,
-                PRIMARY KEY (log_date, field)
-            )
-            """
-        )
-        # Spreadsheet import warnings the user has dismissed, by their text.
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS sheet_warning_dismissals (
-                warning TEXT PRIMARY KEY,
-                dismissed_at TIMESTAMPTZ NOT NULL DEFAULT now()
-            )
-            """
-        )
-        # Deliberately separate from `tasks` — a plain everyday checklist
-        # (groceries, errands), kept simple on purpose so it never grows
-        # the quadrant/notes/due-date machinery that makes sense for the
-        # music-production/dev task board but would just be friction here.
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS todo_lists (
-                id SERIAL PRIMARY KEY,
-                name TEXT NOT NULL,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS todo_items (
-                id SERIAL PRIMARY KEY,
-                list_id INTEGER NOT NULL REFERENCES todo_lists(id) ON DELETE CASCADE,
-                text TEXT NOT NULL,
-                done BOOLEAN NOT NULL DEFAULT false,
-                due_date DATE,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-            )
-            """
-        )
-        conn.execute("ALTER TABLE todo_items ADD COLUMN IF NOT EXISTS due_date DATE")
-        # Additive, same as tasks' own position column above — backfilled
-        # below rather than defaulted to 0, so existing lists/items don't
-        # all collapse onto the same position (they'd still *render* in a
-        # reasonable order via the id/created_at tiebreak, but the first
-        # drag-reorder on any of them would be starting from a meaningless
-        # value instead of their actual current order).
-        conn.execute("ALTER TABLE todo_lists ADD COLUMN IF NOT EXISTS position DOUBLE PRECISION")
-        conn.execute("ALTER TABLE todo_items ADD COLUMN IF NOT EXISTS position DOUBLE PRECISION")
-        conn.execute(
-            """
-            UPDATE todo_lists SET position = sub.rn
-            FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY created_at) AS rn FROM todo_lists) sub
-            WHERE todo_lists.id = sub.id AND todo_lists.position IS NULL
-            """
-        )
-        conn.execute(
-            """
-            UPDATE todo_items SET position = sub.rn
-            FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY list_id ORDER BY created_at) AS rn FROM todo_items) sub
-            WHERE todo_items.id = sub.id AND todo_items.position IS NULL
-            """
-        )
-        # NULL = one-off (the default/common case); a positive integer = an
-        # item that, on completion, resets itself to open with due_date
-        # pushed out that many days from today rather than staying checked
-        # off — "take out trash every 3 days" without needing the full
-        # streak-tracking machinery habits already own (a recurring todo
-        # doesn't need a log of every past completion, just "when's it due
-        # next").
-        conn.execute("ALTER TABLE todo_items ADD COLUMN IF NOT EXISTS recurrence_days INTEGER")
-        # The other recurrence mode: specific days of the week ("every Mon/
-        # Wed/Fri") instead of a fixed N-day interval. Comma-separated ISO
-        # weekday numbers (1=Monday..7=Sunday), e.g. "1,3,5" — a plain TEXT
-        # column rather than a Postgres array so it round-trips through
-        # Python as a single string with zero type-adapter fuss. The two
-        # recurrence modes are mutually exclusive on a given item (see
-        # update_todo_item); NULL here means "not using this mode."
-        conn.execute("ALTER TABLE todo_items ADD COLUMN IF NOT EXISTS recurrence_weekdays TEXT")
-        # Every Obsidian task the nightly import (app/vault_tasks.py) has
-        # ever brought in, keyed by a hash of its normalized text. Kept
-        # separately from todo_items on purpose: a task you complete OR
-        # delete in Naradi must never get re-imported the next night just
-        # because it's still an open checkbox in the vault, so "already
-        # imported" can't be inferred from whether the item still exists.
-        # todo_item_id is informational only — no FK, so deleting the item
-        # (or its whole list) doesn't take the tombstone with it.
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS vault_task_imports (
-                task_key TEXT PRIMARY KEY,
-                todo_item_id INTEGER,
-                imported_at TIMESTAMPTZ NOT NULL DEFAULT now()
-            )
-            """
-        )
-        # One row per check-off, for history and charts. A column on
-        # todo_items couldn't do this: a recurring item resets to open when
-        # completed, so each completion needs its own row. Item text and list
-        # name are copied, and there is no FK, so history survives renames
-        # and deletes. History starts when this table first exists.
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS todo_completions (
-                id SERIAL PRIMARY KEY,
-                item_id INTEGER NOT NULL,
-                item_text TEXT NOT NULL,
-                list_name TEXT NOT NULL,
-                completed_at TIMESTAMPTZ NOT NULL DEFAULT now()
-            )
-            """
-        )
-        # Workout log (app/workouts.py, app/workout_import.py). Pastes are
-        # kept verbatim so entries can be re-read if the parser improves;
-        # lift_sets and walks are the current parsed state of each day. A
-        # lift set comes from either a paste or a spreadsheet workout.
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS workout_programs (
-                id SERIAL PRIMARY KEY,
-                name TEXT NOT NULL UNIQUE,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS workouts (
-                id SERIAL PRIMARY KEY,
-                program_id INTEGER NOT NULL REFERENCES workout_programs(id),
-                session_name TEXT NOT NULL,
-                workout_date DATE NOT NULL,
-                source_file TEXT,
-                imported_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                UNIQUE (workout_date, session_name)
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS exercise_aliases (
-                alias_key TEXT PRIMARY KEY,
-                canonical TEXT NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS workout_pastes (
-                id SERIAL PRIMARY KEY,
-                raw_text TEXT NOT NULL,
-                saved_at TIMESTAMPTZ NOT NULL DEFAULT now()
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS lift_sets (
-                id SERIAL PRIMARY KEY,
-                paste_id INTEGER REFERENCES workout_pastes(id),
-                workout_id INTEGER REFERENCES workouts(id),
-                workout_date DATE NOT NULL,
-                position INTEGER NOT NULL,
-                exercise TEXT NOT NULL,
-                bodyweight BOOLEAN NOT NULL DEFAULT false,
-                weight NUMERIC(8, 2),
-                weight_unit TEXT CHECK (weight_unit IN ('lb', 'kg')),
-                reps INTEGER NOT NULL,
-                -- Spreadsheet detail. weight above is always the full load;
-                -- per_side and base_weight are set for plate machines.
-                exercise_order INTEGER,
-                set_type TEXT,
-                target TEXT,
-                planned_sets INTEGER,
-                superset BOOLEAN NOT NULL DEFAULT false,
-                per_side NUMERIC(8, 2),
-                base_weight NUMERIC(8, 2),
-                base_kind TEXT,
-                reps_raw TEXT,
-                myo BOOLEAN NOT NULL DEFAULT false,
-                note TEXT
-            )
-            """
-        )
-        # The Myo column's text, and its split of reps (the total) into full,
-        # rest-pause and partial reps. NULL where no split was recorded.
-        conn.execute(
-            """
-            ALTER TABLE lift_sets
-                ADD COLUMN IF NOT EXISTS myo_raw TEXT,
-                ADD COLUMN IF NOT EXISTS full_reps INTEGER,
-                ADD COLUMN IF NOT EXISTS rest_pause_reps INTEGER,
-                ADD COLUMN IF NOT EXISTS partial_reps INTEGER
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS walks (
-                id SERIAL PRIMARY KEY,
-                paste_id INTEGER NOT NULL REFERENCES workout_pastes(id),
-                workout_date DATE NOT NULL,
-                position INTEGER NOT NULL,
-                activity TEXT NOT NULL,
-                distance NUMERIC(8, 2),
-                distance_unit TEXT CHECK (distance_unit IN ('mi', 'km')),
-                duration_seconds INTEGER
-            )
-            """
-        )
-        # Everything that isn't lifting: walks, rides, holds (app/activities.py
-        # and walk lines in a paste). Replaces the walks table above, which is
-        # no longer written; its rows are copied across once, when this table
-        # is first created, so a deleted entry never comes back.
-        first_time = conn.execute("SELECT to_regclass('activities') AS found").fetchone()["found"] is None
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS activities (
-                id SERIAL PRIMARY KEY,
-                paste_id INTEGER REFERENCES workout_pastes(id),
-                activity_date DATE NOT NULL,
-                activity TEXT NOT NULL,
-                distance NUMERIC(8, 2),
-                distance_unit TEXT CHECK (distance_unit IN ('mi', 'km')),
-                duration_seconds INTEGER,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-            )
-            """
-        )
-        if first_time:
-            conn.execute(
-                """
-                INSERT INTO activities (paste_id, activity_date, activity, distance, distance_unit, duration_seconds)
-                SELECT paste_id, workout_date, activity, distance, distance_unit, duration_seconds
-                FROM walks ORDER BY workout_date, position
-                """
-            )
-        # Where an activity came from, so a re-import only replaces its own.
-        conn.execute("ALTER TABLE activities ADD COLUMN IF NOT EXISTS source TEXT")
-        # Chores (app/chores.py): never finished, so they only have a log of
-        # the days they were done.
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS chores (
-                id SERIAL PRIMARY KEY,
-                name TEXT NOT NULL,
-                every_days INTEGER,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS chore_logs (
-                chore_id INTEGER NOT NULL REFERENCES chores(id) ON DELETE CASCADE,
-                done_date DATE NOT NULL,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                PRIMARY KEY (chore_id, done_date)
-            )
-            """
-        )
-        # Weekly recaps (app/recap.py). vault_markdown is what the vault note
-        # holds, to tell when the recap has been updated since.
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS recaps (
-                week_start DATE PRIMARY KEY,
-                facts JSONB NOT NULL,
-                summary TEXT,
-                markdown TEXT NOT NULL,
-                generated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                vault_path TEXT,
-                vault_markdown TEXT,
-                vault_error TEXT
-            )
-            """
-        )
-        # Saved vault paths follow the notes: recaps moved under "01 Hermes"
-        # (2026-11-26), and that folder became "01 Naradi" with the rename.
-        conn.execute(
-            """
-            UPDATE recaps SET vault_path = replace(vault_path, '40 Personal/Weekly Recaps/', '01 Naradi/Weekly Recaps/')
-            WHERE vault_path LIKE '40 Personal/Weekly Recaps/%'
-            """
-        )
-        conn.execute(
-            """
-            UPDATE recaps SET vault_path = '01 Naradi/' || substr(vault_path, length('01 Hermes/') + 1)
-            WHERE vault_path LIKE '01 Hermes/%'
-            """
-        )
-        # TV and movies (app/entertainment.py).
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS entertainment (
-                id SERIAL PRIMARY KEY,
-                title TEXT NOT NULL,
-                kind TEXT NOT NULL CHECK (kind IN ('tv', 'movie')),
-                group_name TEXT,
-                status TEXT NOT NULL CHECK (status IN ('want', 'watching', 'waiting', 'paused', 'done')),
-                season INTEGER,
-                episode INTEGER,
-                return_date DATE,
-                where_to_watch TEXT,
-                note TEXT,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-            )
-            """
-        )
-        # "Recommended": things others suggested, kept apart from what was
-        # logged by choice. Widens the status check; no rows are touched.
-        conn.execute("ALTER TABLE entertainment ADD COLUMN IF NOT EXISTS recommended_by TEXT")
-        allowed = conn.execute(
-            """
-            SELECT pg_get_constraintdef(oid) AS rule FROM pg_constraint
-            WHERE conrelid = 'entertainment'::regclass AND conname = 'entertainment_status_check'
-            """
-        ).fetchone()
-        if allowed is None or "recommended" not in allowed["rule"]:
-            # One statement, so there is no moment without a check.
-            conn.execute(
-                """
-                ALTER TABLE entertainment
-                    DROP CONSTRAINT IF EXISTS entertainment_status_check,
-                    ADD CONSTRAINT entertainment_status_check
-                        CHECK (status IN ('recommended', 'want', 'watching', 'waiting', 'paused', 'done'))
-                """
-            )
-        # Simplenote-style scratchpad — no title field, the first line of
-        # `content` serves as the title in the list. A quick-capture spot
-        # for ideas on the go, meant to get copied into Obsidian later, not
-        # to replace it.
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS notes (
-                id SERIAL PRIMARY KEY,
-                content TEXT NOT NULL DEFAULT '',
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-            )
-            """
-        )
-        # Which scratch notes have been copied into the Obsidian vault, and
-        # where. Keeps a double click or a repeated chat request from filing
-        # the same note twice, and lets the Notes page show it. Cascades, so
-        # deleting a scratch note never leaves a stale row.
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS note_vault_exports (
-                note_id INTEGER PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
-                vault_path TEXT NOT NULL,
-                exported_at TIMESTAMPTZ NOT NULL DEFAULT now()
-            )
-            """
-        )
-        conn.execute(
-            """
-            UPDATE note_vault_exports SET vault_path = '01 Naradi/' || substr(vault_path, length('01 Hermes/') + 1)
-            WHERE vault_path LIKE '01 Hermes/%'
-            """
-        )
-        # Small key/value store for app-level preferences (the weather
-        # location so far) — server-side so a change made on the phone shows
-        # up on the desktop too, which localStorage couldn't do.
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS app_settings (
-                key TEXT PRIMARY KEY,
-                value JSONB NOT NULL,
-                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-            )
-            """
-        )
-        # Hand-arranged order for the notes list (lowest first). Additive and
-        # backfilled from the old "most recently edited first" order, so the
-        # list looks exactly the same the moment this ships. Editing a note no
-        # longer moves it — only dragging does, and new notes go to the top.
-        conn.execute("ALTER TABLE notes ADD COLUMN IF NOT EXISTS position DOUBLE PRECISION")
-        conn.execute(
-            """
-            UPDATE notes SET position = sub.rn
-            FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY updated_at DESC, id DESC) AS rn FROM notes) sub
-            WHERE notes.id = sub.id AND notes.position IS NULL
-            """
-        )
-        # A fixed logical canvas size (width/height, independent of whatever
-        # device you're drawing on) so a sketch's coordinate space — and its
-        # exports — stay consistent whether it was started on the tablet or
-        # opened later on a phone. `strokes` is a JSON array of
-        # {tool, color, width, points: [{x, y, pressure}, ...]} — vector,
-        # not a raster snapshot, so it can be re-rendered at any size and
-        # exported as SVG or PNG on demand instead of only ever being a flat
-        # image.
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS sketches (
-                id SERIAL PRIMARY KEY,
-                title TEXT,
-                width INTEGER NOT NULL,
-                height INTEGER NOT NULL,
-                strokes JSONB NOT NULL DEFAULT '[]',
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-            )
-            """
-        )
+        """
+    )
 
 
 # ---- Tasks -----------------------------------------------------------
@@ -1192,26 +1160,6 @@ def skip_todo_item(item_id: int) -> dict | None:
 def delete_todo_item(item_id: int) -> None:
     with _connect() as conn:
         conn.execute("DELETE FROM todo_items WHERE id = %s", (item_id,))
-
-
-# ---- App settings ---------------------------------------------------------
-
-
-def get_setting(key: str, default=None):
-    with _connect() as conn:
-        row = conn.execute("SELECT value FROM app_settings WHERE key = %s", (key,)).fetchone()
-    return row["value"] if row else default
-
-
-def set_setting(key: str, value) -> None:
-    with _connect() as conn:
-        conn.execute(
-            """
-            INSERT INTO app_settings (key, value) VALUES (%s, %s)
-            ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
-            """,
-            (key, Jsonb(value)),
-        )
 
 
 # ---- Notes ----------------------------------------------------------------
