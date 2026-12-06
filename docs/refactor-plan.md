@@ -99,6 +99,7 @@ Done: `todo/` has `schema.py`, `lists.py`, `items.py`, `recurrence.py` and `agen
 audio-analysis). Each file exports its tool definitions and its group keywords.
 `select_tools` and `TOOLS` assemble them. Tool names and descriptions must not
 change, because the model's tool-calling is tuned to them.
+Done: 14 files in `app/tools/` (vault, memory, image, tasks, habits, chores, workouts, audio, shows, todo, notes, research, audio_analysis, web). Each exports `TOOLS`, `HANDLERS`, `GROUPS`, `KEYWORDS`; `__init__.py` assembles them in the original `TOOL_ORDER` and keeps `select_tools` / `with_audio_tools`. `tests/tools_snapshot.json` (made from the old `tools.py` first) pins definitions, order, groups, keywords and what gets selected for 23 sample messages. All 55 functions and constants moved verbatim.
 
 **9. Decouple imports.** `app.main` must import with optional dependencies
 missing: make `openpyxl` (and any similar heavy import) lazy where it is used.
