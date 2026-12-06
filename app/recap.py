@@ -1,8 +1,9 @@
 """The Sunday recap: facts from recap_facts.py, laid out by code, with a few
 sentences from the chat model on top.
 
-Generated for the week (Monday to Sunday) on Sunday at 8pm, saved to the
-vault once, and shown on the Today page. If Naradi was down then, it catches
+Generated for the week (Sunday to Saturday) overnight on Saturday, at 3am
+Sunday app time, so the whole week is in and it is ready Sunday morning. It is
+saved to the vault once and shown on the Today page. If Naradi was down then, it catches
 up the next time it's running. The model only writes words: a summary with
 any number that isn't in the facts is thrown away."""
 
@@ -19,12 +20,11 @@ from psycopg.types.json import Jsonb
 from app import planner_db, recap_facts
 from app.planner import core
 from app.config import CHAT_MODEL, OLLAMA_HOST, OLLAMA_NUM_CTX, RECAP_FOLDER, VAULT_KEEPER_URL
-from app.trends import monday_of
 
 logger = logging.getLogger("naradi")
 router = APIRouter()
 
-RECAP_HOUR = 20  # Sunday, app time
+RECAP_HOUR = 3  # Sunday, app time (Saturday night)
 CHECK_SECONDS = 600
 MAX_LISTED = 25
 _lock = threading.Lock()
@@ -34,12 +34,17 @@ def _now() -> datetime:
     return datetime.now(core._TZ)
 
 
+def sunday_on_or_before(day: date) -> date:
+    return day - timedelta(days=(day.weekday() + 1) % 7)
+
+
 def due_week(now: datetime) -> date:
-    """The Monday of the latest week whose recap time has passed."""
-    this_monday = monday_of(now.date())
-    if now.weekday() == 6 and now.hour >= RECAP_HOUR:
-        return this_monday
-    return this_monday - timedelta(weeks=1)
+    """The Sunday that starts the latest week (Sunday to Saturday) whose recap
+    time has passed. A week's recap is due at RECAP_HOUR the Sunday after it."""
+    sunday = sunday_on_or_before(now.date())
+    if now.weekday() == 6 and now.hour < RECAP_HOUR:
+        return sunday - timedelta(weeks=2)
+    return sunday - timedelta(weeks=1)
 
 
 # ---- Words and layout ------------------------------------------------------
@@ -352,8 +357,8 @@ def get_latest():
 @router.post("/recaps/{week_start}")
 def post_recap(week_start: date):
     """Rebuild a week's recap with whatever has been logged since."""
-    if week_start.weekday() != 0 or week_start > planner_db._today():
-        raise HTTPException(status_code=400, detail="A week is named by a Monday that has started")
+    if week_start.weekday() != 6 or week_start > planner_db._today():
+        raise HTTPException(status_code=400, detail="A week is named by a Sunday that has started")
     with _lock:
         return {"recap": generate(week_start)}
 

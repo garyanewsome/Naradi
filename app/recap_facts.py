@@ -3,7 +3,7 @@ worked out here, in code."""
 
 from datetime import date, timedelta
 
-from app import chores, daily_log, planner_db, trends, workout_charts, workout_import
+from app import chores, daily_log, planner_db, workout_charts, workout_import
 from app.config import APP_TIMEZONE
 
 
@@ -60,7 +60,7 @@ def _new_bests(conn, start: date, end: date) -> list[dict]:
 
 
 def week_facts(week_start: date) -> dict:
-    """`week_start` is a Monday. "Slipping" is as things stand today."""
+    """`week_start` is a Sunday (weeks run Sunday to Saturday here). "Slipping" is as things stand today."""
     today = planner_db._today()
     end = week_start + timedelta(days=6)
     previous = week_start - timedelta(weeks=1)
@@ -69,7 +69,10 @@ def week_facts(week_start: date) -> dict:
         def rows(query, **params):
             return [dict(r) for r in conn.execute(query, {"tz": APP_TIMEZONE, **params}).fetchall()]
 
-        before, this = trends.weekly(conn, previous, 2)
+        previous_gym_days = rows(
+            "SELECT count(DISTINCT workout_date) AS n FROM lift_sets WHERE workout_date BETWEEN %(p)s AND %(a)s::date - 1",
+            a=week_start, p=previous,
+        )[0]["n"]
         tasks_done = rows(
             """SELECT title FROM tasks WHERE status = 'done'
                AND (completed_at AT TIME ZONE %(tz)s)::date BETWEEN %(a)s AND %(b)s ORDER BY completed_at""",
@@ -148,7 +151,7 @@ def week_facts(week_start: date) -> dict:
         "gym": gym,
         "volume": sum(d["volume"] for d in gym),
         "previous_volume": previous_volume,
-        "previous_gym_days": before["gym_days"],
+        "previous_gym_days": previous_gym_days,
         "new_bests": bests,
         "activities": _activities(logged),
         "chores_done": chores_done,

@@ -11,7 +11,7 @@ if TEST_DB_URL:
 from app import recap
 
 EASTERN = ZoneInfo("America/New_York")
-MONDAY = date(2026, 11, 16)
+SUNDAY = date(2026, 11, 15)  # recap weeks run Sunday to Saturday
 TODAY = date(2026, 11, 26)
 TABLES = ("recaps", "tasks", "todo_completions", "todo_lists", "habits", "chores", "lift_sets", "activities",
           "exercise_aliases")
@@ -24,11 +24,14 @@ def at(day, hour=12):
 class ScheduleTests(unittest.TestCase):
     def test_due_week(self):
         for now, expected in (
-            (at(date(2026, 11, 22), 19), date(2026, 11, 9)),  # Sunday before 8pm
-            (at(date(2026, 11, 22), 20), MONDAY),
-            (at(date(2026, 11, 23), 0), MONDAY),
-            (at(date(2026, 11, 28), 23), MONDAY),  # Saturday
-            (at(date(2026, 11, 29), 20), date(2026, 11, 23)),
+            (at(date(2026, 11, 21), 23), date(2026, 11, 8)),  # Saturday evening, not yet
+            (at(date(2026, 11, 22), 2), date(2026, 11, 8)),  # Sunday before 3am
+            (at(date(2026, 11, 22), 3), SUNDAY),  # ready for Sunday morning
+            (at(date(2026, 11, 22), 20), SUNDAY),
+            (at(date(2026, 11, 23), 0), SUNDAY),
+            (at(date(2026, 11, 28), 23), SUNDAY),  # Saturday
+            (at(date(2026, 11, 29), 2), SUNDAY),
+            (at(date(2026, 11, 29), 3), date(2026, 11, 22)),
         ):
             with self.subTest(now=now):
                 self.assertEqual(recap.due_week(now), expected)
@@ -91,40 +94,40 @@ class RecapTests(unittest.TestCase):
 
     def seed(self):
         done = "INSERT INTO tasks (title, quadrant, status, completed_at) VALUES (%s, 'do', 'done', %s)"
-        self.sql(done, "Mix the single", at(date(2026, 11, 22), 23))
-        self.sql(done, "Too late", at(date(2026, 11, 23), 1))
+        self.sql(done, "Mix the single", at(date(2026, 11, 21), 23))
+        self.sql(done, "Too late", at(date(2026, 11, 22), 1))
         self.sql("INSERT INTO tasks (title, quadrant, due_date) VALUES ('Invoice', 'do', '2026-11-20')")
         self.sql("INSERT INTO tasks (title, quadrant, due_date) VALUES ('Restring', 'next', '2026-11-25')")
         self.sql(
             "INSERT INTO todo_completions (item_id, item_text, list_name, completed_at) VALUES (1, 'Milk', 'Shop', %s)",
-            at(MONDAY),
+            at(SUNDAY),
         )
         habit = self.sql("INSERT INTO habits (name) VALUES ('Stretch') RETURNING id")["id"]
         slipped = self.sql("INSERT INTO habits (name) VALUES ('Guitar') RETURNING id")["id"]
         log = "INSERT INTO habit_logs (habit_id, logged_date) VALUES (%s, %s)"
         for offset in (0, 1, 2, -3):
-            self.sql(log, habit, MONDAY + timedelta(days=offset))
-        self.sql(log, slipped, MONDAY - timedelta(days=2))
+            self.sql(log, habit, SUNDAY + timedelta(days=offset))
+        self.sql(log, slipped, SUNDAY - timedelta(days=2))
         lift = ("INSERT INTO lift_sets (workout_date, position, exercise, weight, weight_unit, reps) "
                 "VALUES (%s, %s, %s, %s, 'lb', %s)")
-        self.sql(lift, MONDAY - timedelta(days=7), 1, "Squat", 100, 5)
-        self.sql(lift, MONDAY - timedelta(days=7), 2, "Bench", 150, 5)
-        self.sql(lift, MONDAY, 1, "Squat", 110, 5)
-        self.sql(lift, MONDAY, 2, "Bench", 150, 5)  # a tie is not a new best
-        self.sql(lift, MONDAY, 3, "Curl", 30, 10)  # first time is not a record
+        self.sql(lift, SUNDAY - timedelta(days=7), 1, "Squat", 100, 5)
+        self.sql(lift, SUNDAY - timedelta(days=7), 2, "Bench", 150, 5)
+        self.sql(lift, SUNDAY, 1, "Squat", 110, 5)
+        self.sql(lift, SUNDAY, 2, "Bench", 150, 5)  # a tie is not a new best
+        self.sql(lift, SUNDAY, 3, "Curl", 30, 10)  # first time is not a record
         chore = self.sql("INSERT INTO chores (name, every_days) VALUES ('Air filter', 5) RETURNING id")["id"]
-        self.sql("INSERT INTO chore_logs (chore_id, done_date) VALUES (%s, %s)", chore, MONDAY)
+        self.sql("INSERT INTO chore_logs (chore_id, done_date) VALUES (%s, %s)", chore, SUNDAY)
         self.sql(
             "INSERT INTO activities (activity_date, activity, distance, distance_unit, duration_seconds) "
             "VALUES (%s, 'Walk', 1.5, 'mi', 1800)",
-            MONDAY,
+            SUNDAY,
         )
 
     def test_facts(self):
         from app import recap_facts
 
         self.seed()
-        facts = recap_facts.week_facts(MONDAY)
+        facts = recap_facts.week_facts(SUNDAY)
         self.assertEqual(facts["tasks_done"], ["Mix the single"])
         self.assertEqual(facts["todos_done"], [{"text": "Milk", "list": "Shop"}])
         habits = {h["name"]: (h["days"], h["previous"]) for h in facts["habits"]}
@@ -137,16 +140,16 @@ class RecapTests(unittest.TestCase):
         self.assertEqual(facts["slipping"]["chores"], ["Air filter"])
         self.assertEqual([u["title"] for u in facts["upcoming"]], ["Restring"])
         text = recap.render(facts, "A steady week.")
-        for expected in ("Week of Mon Nov 16 to Sun Nov 22", "A steady week.", "1,600 lb lifted",
+        for expected in ("Week of Sun Nov 15 to Sat Nov 21", "A steady week.", "1,600 lb lifted",
                          "New best, Squat: 110 lb × 5 (was 100 lb × 5)", "Stretch: 3 of 7 days"):
             self.assertIn(expected, text)
 
     def test_empty_week_renders(self):
         from app import recap_facts
 
-        self.assertIn("0 board tasks and 0 todos finished.", recap.render(recap_facts.week_facts(MONDAY), None))
+        self.assertIn("0 board tasks and 0 todos finished.", recap.render(recap_facts.week_facts(SUNDAY), None))
 
-    def vault(self, status=200, path="01 Naradi/Weekly Recaps/Week of 2026-11-16.md"):
+    def vault(self, status=200, path="01 Naradi/Weekly Recaps/Week of 2026-11-15.md"):
         response = mock.Mock(status_code=status)
         response.json.return_value = {"note_path": path, "detail": "Daily write limit reached"}
         return mock.patch.object(recap.httpx, "post", return_value=response)
@@ -156,9 +159,9 @@ class RecapTests(unittest.TestCase):
             recap.run_scheduled(at(date(2026, 11, 22), 20))
             recap.run_scheduled(at(date(2026, 11, 23), 9))
         self.assertEqual(post.call_count, 1)
-        self.assertEqual(post.call_args.kwargs["json"]["filename"], "Week of 2026-11-16.md")
+        self.assertEqual(post.call_args.kwargs["json"]["filename"], "Week of 2026-11-15.md")
         stored = self.client.get("/recaps/latest").json()["recap"]
-        self.assertEqual((stored["week_start"], stored["vault_stale"]), ("2026-11-16", False))
+        self.assertEqual((stored["week_start"], stored["vault_stale"]), ("2026-11-15", False))
 
     def test_failed_vault_write_is_retried(self):
         with self.vault(status=403):
@@ -173,18 +176,18 @@ class RecapTests(unittest.TestCase):
         with self.vault() as post:
             recap.run_scheduled(at(date(2026, 11, 23)))
             self.seed()
-            body = self.client.post("/recaps/2026-11-16").json()["recap"]
+            body = self.client.post("/recaps/2026-11-15").json()["recap"]
             self.assertEqual(post.call_count, 1)  # updating never writes by itself
         self.assertTrue(body["vault_stale"])
         self.assertIn("Mix the single", body["markdown"])
         with self.vault():
-            saved = self.client.post("/recaps/2026-11-16/vault").json()["recap"]
+            saved = self.client.post("/recaps/2026-11-15/vault").json()["recap"]
         self.assertFalse(saved["vault_stale"])
 
     def test_bad_requests(self):
         self.assertEqual(self.client.post("/recaps/2026-11-17").status_code, 400)
-        self.assertEqual(self.client.post("/recaps/2026-12-07").status_code, 400)
-        self.assertEqual(self.client.post("/recaps/2026-11-09/vault").status_code, 404)
+        self.assertEqual(self.client.post("/recaps/2026-12-06").status_code, 400)
+        self.assertEqual(self.client.post("/recaps/2026-11-08/vault").status_code, 404)
         self.assertIsNone(self.client.get("/recaps/latest").json()["recap"])
 
 
