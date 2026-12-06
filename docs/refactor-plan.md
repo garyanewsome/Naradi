@@ -31,7 +31,7 @@ app/
     notes.py
     tasks.py
     trackers/      # habits.py, amounts.py, tallies.py, one router in __init__.py
-    todo.py        # lists, items, recurrence, agenda
+    todo.py        # then todo/ (lists, items, recurrence, agenda) after card 7
   tools/           # chat tools, one file per group, each registers its own tools + keywords
   main.py          # app creation, middleware, include_router calls only
 frontend/src/
@@ -80,11 +80,18 @@ single router (a package, not one file: habit amounts and tallies both define
 
 **5. Tasks.** Move tasks and their routes.
 
-**6. Todo, part 1.** Lists and items CRUD, with their routes.
+**6. Todo, part 1.** Move all the todo code, unchanged, into one
+`app/planner/todo.py` with its ten routes: the lists, the items, the repeat
+logic, the Today agenda, skip and the check-off history. It moves whole because
+`update_todo_item` (about 120 lines) mixes plain edits with repeat and history
+logic, so a file split before that function is split would force modules to
+import each other's private helpers. Watch for route handlers that share a name
+with the data function they call (`skip_todo_item` did).
 
-**7. Todo, part 2.** Recurrence, completions, skip and the agenda (the
-`update_todo_item` logic is about 120 lines on its own; split it into smaller
-named functions while moving, keeping `test_todo_*` green).
+**7. Todo, part 2.** Split `todo.py` into a package: `lists.py`, `items.py`,
+`recurrence.py` (weekday and interval maths, skip, the check-off history) and
+`agenda.py`, and break `update_todo_item` into small named functions while
+keeping the `test_todo_*` tests green.
 
 **8. Chat tools.** Turn `tools.py` into a `tools/` package: one file per group
 (vault, tasks, habits, chores, workouts, audio, shows, todo, notes, research,

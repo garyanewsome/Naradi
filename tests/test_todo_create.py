@@ -16,11 +16,12 @@ if TEST_DB_URL:
 class TodoCreateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from app import main, planner_db
+        from app import planner_db
+        from app.planner import todo
 
         # Guards against app.config having been imported with the real URL.
         assert planner_db.PLANNER_DB_URL == TEST_DB_URL
-        cls.main = main
+        cls.todo = todo
         cls.db = planner_db
         cls.db.init_planner_db()
 
@@ -31,8 +32,8 @@ class TodoCreateTests(unittest.TestCase):
         self.db.delete_todo_list(self.list_id)
 
     def post(self, **fields):
-        request = self.main.TodoItemRequest(text="water plants", **fields)
-        return self.main.post_todo_item(self.list_id, request)
+        request = self.todo.TodoItemRequest(text="water plants", **fields)
+        return self.todo.post_todo_item(self.list_id, request)
 
     def test_text_only(self):
         item = self.post()
