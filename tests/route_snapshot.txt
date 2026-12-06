@@ -38,6 +38,7 @@ GET /system
 GET /tallies
 GET /tasks
 GET /todo-items/agenda
+GET /todo-items/search
 GET /todo-lists
 GET /todo-lists/{list_id}/items
 GET /trends

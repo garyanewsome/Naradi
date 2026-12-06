@@ -24,6 +24,7 @@ export function TodoItemRow({ item, listName, otherLists, onMove, onSkip, onTogg
   return (
     <div
       className="todo-row"
+      data-item-id={item.id}
       draggable
       onDragStart={(e) => onDragStart(e, item.id)}
       onDragEnd={onDragEnd}

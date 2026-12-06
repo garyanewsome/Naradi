@@ -75,3 +75,10 @@ export async function skipTodoItem(itemId) {
   if (!res.ok) throw new Error(`Skip failed (${res.status})`);
   return res.json();
 }
+
+// Items on any list whose text has every word typed. Each carries list_name.
+export async function searchTodoItems(query) {
+  const res = await apiFetch(`/todo-items/search?q=${encodeURIComponent(query)}`);
+  if (!res.ok) throw new Error(`Search failed (${res.status})`);
+  return res.json();
+}
