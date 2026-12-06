@@ -70,6 +70,18 @@ def _parse_date(value) -> date | None:
         return None
 
 
+def _same_day_this_year(day: date, today: date) -> date | None:
+    """The most recent past date with this month and day, for a mistyped year."""
+    for year in (today.year, today.year - 1):
+        try:
+            guess = date(year, day.month, day.day)
+        except ValueError:
+            continue
+        if guess <= today + timedelta(days=1):
+            return guess
+    return None
+
+
 class _Sheet:
     def __init__(self, ws):
         self.ws = ws
@@ -278,6 +290,11 @@ def parse(data: bytes, today: date) -> dict:
                 continue
             if day > today + timedelta(days=1):
                 errors.append(f"{label}: date is in the future")
+                continue
+            if day < today - timedelta(days=400):
+                guess = _same_day_this_year(day, today)
+                hint = f"; did you mean {guess.strftime('%Y.%m.%d')}?" if guess else ""
+                errors.append(f"{label}: date is more than a year ago{hint}")
                 continue
             if "reps" not in block["headings"]:
                 errors.append(f"{label}: no 'Reps' heading in row 2")

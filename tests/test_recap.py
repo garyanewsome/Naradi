@@ -145,6 +145,21 @@ class RecapTests(unittest.TestCase):
                          "New best, Squat: 110 lb × 5 (was 100 lb × 5)", "Stretch: 3 of 7 days"):
             self.assertIn(expected, text)
 
+    def test_todos_are_grouped_by_list_and_folded(self):
+        facts = {
+            "tasks_done": [], "habits": [], "gym": [], "previous_volume": 0, "new_bests": [], "activities": [],
+            "chores_done": [], "upcoming": [], "daily": None,
+            "todos_done": [{"text": "Suit", "list": "Pack List"}, {"text": "Tie", "list": "Pack List"},
+                           {"text": "Milk", "list": "Shop"}],
+            "slipping": {"tasks": [], "chores": [], "habits": [],
+                         "todos": [{"text": "Call", "list": "Work", "date": "2026-11-20"}]},
+        }
+        text = recap.body(facts)
+        self.assertIn("> [!todo]- Pack List: 2 done\n> - Suit\n> - Tie", text)
+        self.assertIn("> [!todo]- Shop: 1 done\n> - Milk", text)
+        self.assertIn("> [!todo]- Work: 1 overdue\n> - Call (due", text)
+        self.assertNotIn("- Todo: ", text)
+
     def test_empty_week_renders(self):
         from app import recap_facts
 

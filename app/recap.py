@@ -67,6 +67,23 @@ def _listed(lines: list[str]) -> list[str]:
     return lines[:MAX_LISTED] + ([f"- …and {more} more"] if more > 0 else [])
 
 
+def _folded(groups: dict[str, list[str]], noun: str) -> list[str]:
+    """One collapsed callout per list: Obsidian shows it folded, and so does the app.
+    Blank lines keep neighbouring callouts apart."""
+    out: list[str] = []
+    for name, items in groups.items():
+        out += ["", f"> [!todo]- {_one_line(name)}: {len(items)} {noun}"]
+        out += [f"> {line}" for line in _listed(items)]
+    return out
+
+
+def _grouped(rows: list[dict], line) -> dict[str, list[str]]:
+    groups: dict[str, list[str]] = {}
+    for row in rows:
+        groups.setdefault(row["list"], []).append(line(row))
+    return groups
+
+
 def _set(item: dict) -> str:
     if item["weight"] is None:
         return f"{item['reps']} reps"
@@ -130,9 +147,9 @@ def body(facts: dict) -> str:
             out.extend([f"## {title}", *lines, ""])
 
     done = [f"- Task: {_one_line(t)}" for t in facts["tasks_done"]]
-    done += [f"- Todo: {_one_line(t['text'])} ({_one_line(t['list'])})" for t in facts["todos_done"]]
     counts = f"{_plural(len(facts['tasks_done']), 'board task')} and {_plural(len(facts['todos_done']), 'todo')} finished."
-    section("Done", [counts, *_listed(done)])
+    todos = _grouped(facts["todos_done"], lambda t: f"- {_one_line(t['text'])}")
+    section("Done", [counts, *_listed(done), *_folded(todos, "done")])
 
     section(
         "Habits",
@@ -166,10 +183,10 @@ def body(facts: dict) -> str:
 
     slipping = facts["slipping"]
     lines = [f"- Overdue task: {_one_line(t['title'])} (due {_day(t['date'])})" for t in slipping["tasks"]]
-    lines += [f"- Overdue todo: {_one_line(t['text'])} (due {_day(t['date'])})" for t in slipping["todos"]]
     lines += [f"- Chore due: {_one_line(name)}" for name in slipping["chores"]]
     lines += [f"- Habit not logged this week: {_one_line(name)}" for name in slipping["habits"]]
-    section("Slipping", _listed(lines))
+    overdue = _grouped(slipping["todos"], lambda t: f"- {_one_line(t['text'])} (due {_day(t['date'])})")
+    section("Slipping", [*_listed(lines), *_folded(overdue, "overdue")])
 
     section("Next week", _listed([f"- {_one_line(u['title'])} ({_day(u['date'])})" for u in facts["upcoming"]]))
     return "\n".join(out).strip()

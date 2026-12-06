@@ -3,6 +3,7 @@
 import io
 import os
 import unittest
+from unittest import mock
 from datetime import date
 
 import openpyxl
@@ -18,7 +19,7 @@ from app.planner import core  # noqa: E402
 TODAY = date(2026, 11, 26)
 
 
-def build(edit=None, day="2020.01.05") -> bytes:
+def build(edit=None, day="2026.01.05") -> bytes:
     book = openpyxl.Workbook()
     ws = book.active
     ws.title = "UPPER A"
@@ -58,7 +59,7 @@ class SheetTests(unittest.TestCase):
         result = parse(build())
         self.assertEqual(result["errors"], [])
         [workout] = result["workouts"]
-        self.assertEqual((workout["session"], workout["date"]), ("UPPER A", "2020-01-05"))
+        self.assertEqual((workout["session"], workout["date"]), ("UPPER A", "2026-01-05"))
         sets = workout["sets"]
         self.assertEqual(
             [(s["exercise"], s["reps"]) for s in sets],
@@ -127,13 +128,19 @@ class SheetTests(unittest.TestCase):
         self.assertEqual(bench["weight"], 220)
 
     def test_bad_dates_are_errors(self):
-        for day in ("soon", "2020.02.30", "2027.01.01"):
+        for day in ("soon", "2026.02.30", "2027.01.01"):
             with self.subTest(day=day):
                 self.assertTrue(parse(build(day=day))["errors"])
 
+    def test_a_mistyped_year_is_an_error_with_a_suggestion(self):
+        errors = parse(build(day="2016.11.14"))["errors"]
+        self.assertEqual(len(errors), 1)
+        self.assertIn("more than a year ago", errors[0])
+        self.assertIn("did you mean 2026.11.14?", errors[0])
+
     def test_same_date_twice_is_an_error(self):
         def edit(book):
-            book.active["P1"] = "2020.01.05"
+            book.active["P1"] = "2026.01.05"
         self.assertIn("twice", parse(build(edit))["errors"][0])
 
     def test_other_tabs_are_skipped(self):
@@ -164,6 +171,10 @@ class ImportTests(unittest.TestCase):
         cls.client = TestClient(app)
 
     def setUp(self):
+        # The sheets are dated in early 2026; the import refuses dates over a year old.
+        patcher = mock.patch.object(core, "_today", return_value=TODAY)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         with core._connect() as conn:
             for table in ("lift_sets", "activities", "walks", "workout_pastes", "workouts", "workout_programs", "exercise_aliases",
                           "sheet_warning_dismissals"):
@@ -207,10 +218,10 @@ class ImportTests(unittest.TestCase):
             return [r["id"] for r in conn.execute("SELECT id FROM lift_sets ORDER BY id")]
 
     def test_only_new_and_changed_workouts_are_written(self):
-        self.assertEqual(self.statuses(build()), [("2020-01-05", "new", [])])
+        self.assertEqual(self.statuses(build()), [("2026-01-05", "new", [])])
         self.upload(build())
         before = self.set_ids()
-        self.assertEqual(self.statuses(build()), [("2020-01-05", "unchanged", [])])
+        self.assertEqual(self.statuses(build()), [("2026-01-05", "unchanged", [])])
         body = self.upload(build()).json()
         self.assertEqual([w["status"] for w in body["workouts"]], ["unchanged"])
         self.assertEqual(self.set_ids(), before)
@@ -218,10 +229,10 @@ class ImportTests(unittest.TestCase):
         def rename(book):
             book.active["A10"] = "Flat Bench Press"
 
-        self.assertEqual(self.statuses(build(rename)), [("2020-01-05", "changed", ["Flat Bench Press", "Flat Bench"])])
+        self.assertEqual(self.statuses(build(rename)), [("2026-01-05", "changed", ["Flat Bench Press", "Flat Bench"])])
         self.upload(build(rename))
         self.assertNotEqual(self.set_ids(), before)
-        self.assertEqual(self.statuses(build(rename)), [("2020-01-05", "unchanged", [])])
+        self.assertEqual(self.statuses(build(rename)), [("2026-01-05", "unchanged", [])])
 
     def warnings(self, data):
         body = self.upload(data, "/workouts/import/preview").json()
@@ -262,7 +273,7 @@ class ImportTests(unittest.TestCase):
         def edit(book):
             ws = book.active
             ws["L1"] = "Date:"
-            ws["P1"] = "2020.01.12"
+            ws["P1"] = "2026.01.12"
 
         self.upload(build(edit))
         shown, _ = self.warnings(build(edit))
@@ -307,7 +318,7 @@ class ImportTests(unittest.TestCase):
 
     def test_other_dates_are_left_alone(self):
         self.upload(build())
-        self.upload(build(day="2020.01.12"))
+        self.upload(build(day="2026.01.12"))
         self.assertEqual(len(self.days()), 2)
 
     def test_errors_save_nothing(self):
@@ -316,7 +327,7 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(self.days(), [])
 
     def test_sheet_replaces_pasted_lifts_and_keeps_walks(self):
-        self.client.post("/workouts", json={"text": "WORKOUT 2020-01-05\nlift | Bench | 100 lb | 5\nwalk | pad | 5 min"})
+        self.client.post("/workouts", json={"text": "WORKOUT 2026-01-05\nlift | Bench | 100 lb | 5\nwalk | pad | 5 min"})
         self.assertEqual(self.statuses(build())[0][1], "changed")
         self.upload(build())
         [day] = self.days()
@@ -324,10 +335,10 @@ class ImportTests(unittest.TestCase):
 
     def test_paste_cannot_double_count_sheet_lifts(self):
         self.upload(build())
-        paste = {"text": "WORKOUT 2020-01-05\nlift | Bench | 100 lb | 5"}
+        paste = {"text": "WORKOUT 2026-01-05\nlift | Bench | 100 lb | 5"}
         self.assertTrue(self.client.post("/workouts/preview", json=paste).json()["errors"])
         self.assertEqual(self.client.post("/workouts", json=paste).status_code, 422)
-        walk = {"text": "WORKOUT 2020-01-05\nwalk | pad | 5 min"}
+        walk = {"text": "WORKOUT 2026-01-05\nwalk | pad | 5 min"}
         self.assertEqual(self.client.post("/workouts", json=walk).status_code, 200)
         self.assertEqual(len(self.days()[0]["sets"]), 7)
 
@@ -341,10 +352,10 @@ class ImportTests(unittest.TestCase):
         self.upload(build())
         def edit(book):
             book.active["A10"] = "flat   BENCH"
-        self.upload(build(edit, day="2020.01.12"))
+        self.upload(build(edit, day="2026.01.12"))
         found = self.exercises()
         self.assertEqual(len(found), 5)
-        self.assertEqual((found["flat BENCH"]["sets"], found["flat BENCH"]["last_done"]), (4, "2020-01-12"))
+        self.assertEqual((found["flat BENCH"]["sets"], found["flat BENCH"]["last_done"]), (4, "2026-01-12"))
 
     def past(self, name):
         return self.client.get("/workouts/exercises/history", params={"name": name})
@@ -355,13 +366,13 @@ class ImportTests(unittest.TestCase):
             book.active["A10"] = "flat   BENCH"
             book.active["F10"] = "95"
             book.active["G10"] = 210
-        self.upload(build(edit, day="2020.01.12"))
+        self.upload(build(edit, day="2026.01.12"))
         body = self.past("Flat Bench").json()
-        self.assertEqual([d["date"] for d in body["days"]], ["2020-01-12", "2020-01-05"])
+        self.assertEqual([d["date"] for d in body["days"]], ["2026-01-12", "2026-01-05"])
         self.assertEqual([(s["weight"], s["reps"]) for s in body["days"][0]["sets"]], [(210, 7), (200, 6)])
         self.assertEqual(body["days"][0]["sessions"], ["UPPER A"])
         best = body["best"]
-        self.assertEqual((best["weight"], best["per_side"], best["reps"], best["date"]), (230, 105, 7, "2020-01-05"))
+        self.assertEqual((best["weight"], best["per_side"], best["reps"], best["date"]), (230, 105, 7, "2026-01-05"))
 
     def test_history_includes_linked_names_either_way(self):
         self.upload(build())

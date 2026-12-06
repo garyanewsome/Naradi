@@ -8,7 +8,13 @@ function escapeHtml(text) {
 // in the input (model output or vault content) can inject real markup —
 // only the tags this function itself adds are real.
 export function renderMarkdown(raw) {
-  const lines = escapeHtml(raw).split('\n');
+  return renderLines(escapeHtml(raw).split('\n'));
+}
+
+// `lines` are already escaped. A "> [!note]- Title" callout (the Obsidian
+// syntax for a folded block) becomes a closed <details>; "+" instead of "-"
+// starts it open.
+function renderLines(lines) {
   const blocks = [];
   let listBuffer = [];
   let listType = null;
@@ -30,9 +36,23 @@ export function renderMarkdown(raw) {
       .replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, '<em>$1</em>');
   }
 
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
     const trimmed = line.trim();
     if (trimmed === '') continue;
+
+    const callout = trimmed.match(/^&gt;\s*\[!\w+\]([-+])?\s*(.*)/);
+    if (callout) {
+      flushList();
+      const inner = [];
+      while (i + 1 < lines.length && lines[i + 1].trim().startsWith('&gt;')) {
+        i += 1;
+        inner.push(lines[i].trim().replace(/^&gt;\s?/, ''));
+      }
+      const open = callout[1] === '+' ? ' open' : '';
+      blocks.push(`<details${open}><summary>${inline(callout[2])}</summary>${renderLines(inner)}</details>`);
+      continue;
+    }
 
     const bulletMatch = trimmed.match(/^[-*]\s+(.*)/);
     const numberedMatch = trimmed.match(/^\d+\.\s+(.*)/);
