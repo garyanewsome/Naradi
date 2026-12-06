@@ -16,13 +16,13 @@ const field = { background: 'var(--panel-2)', border: '1px solid var(--border-st
 const label = { ...dim, display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 };
 const small = { ...outline, padding: '5px 10px', fontSize: 12, flexShrink: 0 };
 const heading = { fontSize: 13, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--accent)', margin: '8px 0 0' };
-// TV / Movies inside a section: a band with an accent bar and a count, so it
+// TV / Movies inside a section: a bordered band with a count, so it
 // reads as a heading and not as one more entry.
 function KindHeading({ name, count }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '10px 0 4px', padding: '7px 12px', background: 'var(--panel-2)', borderLeft: '3px solid var(--accent)', borderRadius: 8 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '10px 0 6px', padding: '7px 12px', background: 'var(--accent-wash)', border: '1px solid var(--accent-glow)', borderRadius: 8 }}>
       <span style={{ fontSize: 15, fontWeight: 700, letterSpacing: '0.04em', color: 'var(--text)' }}>{name}</span>
-      <span style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 600, color: 'var(--accent)', background: 'var(--accent-wash)', borderRadius: 10, padding: '1px 9px' }}>{count}</span>
+      <span style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 600, color: 'var(--accent)' }}>{count}</span>
     </div>
   );
 }
@@ -71,6 +71,42 @@ function Overlay({ label: name, onClose, children }) {
   );
 }
 
+const NEW_GROUP = '\u0000new';
+
+// Pick an existing group, no group, or type a new name.
+function GroupPicker({ value, groups, onChange }) {
+  const [creating, setCreating] = useState(false);
+  const known = groups.includes(value);
+  const showInput = creating || (value && !known);
+  return (
+    <div style={label}>
+      <label style={label}>
+        Group (optional, like a series)
+        <select
+          value={showInput ? NEW_GROUP : value || ''}
+          onChange={(e) => {
+            if (e.target.value === NEW_GROUP) {
+              setCreating(true);
+              onChange('');
+            } else {
+              setCreating(false);
+              onChange(e.target.value);
+            }
+          }}
+          style={field}
+        >
+          <option value="">No group</option>
+          {groups.map((g) => <option key={g} value={g}>{g}</option>)}
+          <option value={NEW_GROUP}>+ New group…</option>
+        </select>
+      </label>
+      {showInput && (
+        <input autoFocus={creating} value={value} onChange={(e) => onChange(e.target.value)} maxLength={100} aria-label="New group name" placeholder="Name the new group" style={field} />
+      )}
+    </div>
+  );
+}
+
 function EntryForm({ entry, groups, onSave, onDelete, onClose }) {
   const [form, setForm] = useState(() => ({
     title: '', kind: 'tv', group_name: '', status: 'want', season: '', episode: '', return_date: '', where_to_watch: '', note: '', recommended_by: '',
@@ -111,6 +147,7 @@ function EntryForm({ entry, groups, onSave, onDelete, onClose }) {
           Title
           <input value={form.title} onChange={set('title')} maxLength={200} autoFocus={!entry} required style={field} />
         </label>
+        <GroupPicker value={form.group_name} groups={groups} onChange={(value) => setForm((current) => ({ ...current, group_name: value }))} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
           <label style={label}>
             Type
@@ -140,11 +177,6 @@ function EntryForm({ entry, groups, onSave, onDelete, onClose }) {
           <label style={label}>
             Return or release date
             <input type="date" value={form.return_date} onChange={set('return_date')} style={field} />
-          </label>
-          <label style={label}>
-            Group (optional)
-            <input value={form.group_name} onChange={set('group_name')} maxLength={100} list="entertainment-groups" placeholder="Star Trek" style={field} />
-            <datalist id="entertainment-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist>
           </label>
         </div>
         <label style={label}>
@@ -195,6 +227,25 @@ function grouped(entries) {
     groups.get(name).push(e);
   });
   return [...groups].filter(([, list]) => list.length > 0);
+}
+
+// A series or other group inside a section: its own bordered box that folds.
+function GroupBox({ name, count, children }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ border: '1px solid var(--border-strong)', borderRadius: 10, margin: '8px 0', padding: '0 12px' }}>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, background: 'transparent', border: 'none', padding: '10px 0', color: 'var(--text)', textAlign: 'left', fontSize: 14, fontWeight: 600 }}
+      >
+        {name}
+        <span style={{ ...dim, marginLeft: 'auto' }}>{count} {open ? '▾' : '▸'}</span>
+      </button>
+      {open && <div style={{ paddingBottom: 6 }}>{children}</div>}
+    </div>
+  );
 }
 
 function Folding({ title, count, children }) {
@@ -250,14 +301,16 @@ export default function EntertainmentView({ onOpenDrawer, active }) {
     </button>
   );
   const list = (items, detail, actions) =>
-    grouped(items).map(([group, inGroup]) => (
-      <div key={group || ' '}>
-        {group && <div style={{ ...dim, fontWeight: 600, margin: '10px 0 2px' }}>{group}</div>}
-        {inGroup.map((entry) => (
-          <Row key={entry.id} entry={entry} detail={detail?.(entry)} actions={actions?.(entry)} onEdit={setEditing} />
-        ))}
-      </div>
-    ));
+    grouped(items).map(([group, inGroup]) => {
+      const rows = inGroup.map((entry) => (
+        <Row key={entry.id} entry={entry} detail={detail?.(entry)} actions={actions?.(entry)} onEdit={setEditing} />
+      ));
+      return group ? (
+        <GroupBox key={group} name={group} count={inGroup.length}>{rows}</GroupBox>
+      ) : (
+        <div key=" ">{rows}</div>
+      );
+    });
   const groups = [...new Set(entries.map((e) => e.group_name).filter(Boolean))];
 
   return (
