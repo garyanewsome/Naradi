@@ -8,18 +8,25 @@ import ActivityTab from './ActivityTab.jsx';
 import ChartsTab from './ChartsTab.jsx';
 import DailyTab from './DailyTab.jsx';
 import ExercisesTab from './ExercisesTab.jsx';
+import TodayTab from './TodayTab.jsx';
 import { card, cardGrid, dim, longDate, number, outline, solid } from './workoutStyles.js';
 
 const TABS = [
-  ['daily', 'Daily'],
-  ['history', 'History'],
-  ['charts', 'Charts'],
-  ['exercises', 'Search'],
-  ['import', 'Import'],
+  ['today', 'Today'],
+  ['trends', 'Trends'],
+  ['log', 'Log'],
 ];
-const HISTORY_VIEWS = [
-  ['all', 'Everything'],
-  ['activities', 'Activities'],
+// Trends: the charts, or looking up one exercise.
+const TRENDS_VIEWS = [
+  ['charts', 'Charts'],
+  ['exercises', 'Exercises'],
+];
+// Log: everything that goes in, and the workout history it builds.
+const LOG_VIEWS = [
+  ['daily', 'Daily numbers'],
+  ['activity', 'Activities'],
+  ['workouts', 'Workouts'],
+  ['import', 'Import'],
 ];
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -88,6 +95,19 @@ function Workout({ title, summary, sets, children }) {
       </button>
       {children}
       {open && <SetList sets={sets} />}
+    </div>
+  );
+}
+
+// The small switch under a tab's name: which part of the tab to show.
+function SubTabs({ options, value, onChange, isMobile }) {
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+      {options.map(([key, text]) => (
+        <button key={key} type="button" onClick={() => onChange(key)} aria-pressed={value === key} style={{ ...(value === key ? solid : outline), padding: isMobile ? '5px 10px' : '6px 12px', fontSize: 12 }}>
+          {text}
+        </button>
+      ))}
     </div>
   );
 }
@@ -298,8 +318,9 @@ function Import({ onImported }) {
 }
 
 export default function WorkoutsView({ onOpenDrawer, active }) {
-  const [tab, setTab] = useState('daily');
-  const [historyView, setHistoryView] = useState('all');
+  const [tab, setTab] = useState('today');
+  const [trendsView, setTrendsView] = useState('charts');
+  const [logView, setLogView] = useState('daily');
   const [focus, setFocus] = useState(0);
   const [days, setDays] = useState(null);
   const [exercises, setExercises] = useState(null);
@@ -338,38 +359,45 @@ export default function WorkoutsView({ onOpenDrawer, active }) {
         {/* The bottom padding lets the last card scroll clear of the + button. */}
         <div style={{ maxWidth: 1240, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 88 }}>
           {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>}
-          {/* Stays mounted so half-typed numbers aren't lost. */}
-          <div style={{ display: tab === 'daily' ? 'block' : 'none' }}>
-            <DailyTab active={active && tab === 'daily'} focus={focus} />
-          </div>
-          {tab === 'history' && (
-            <div style={{ display: 'flex', gap: 6 }}>
-              {HISTORY_VIEWS.map(([key, text]) => (
-                <button key={key} type="button" onClick={() => setHistoryView(key)} aria-pressed={historyView === key} style={{ ...(historyView === key ? solid : outline), padding: '5px 12px', fontSize: 12 }}>
-                  {text}
-                </button>
-              ))}
-            </div>
+          {tab === 'today' && (
+            <TodayTab
+              active={active}
+              days={days}
+              version={version}
+              onLog={() => {
+                setTab('log');
+                setLogView('daily');
+                setFocus((n) => n + 1);
+              }}
+            />
           )}
-          {tab === 'history' && historyView === 'all' && <History days={days} />}
-          {tab === 'charts' && <ChartsTab active={active} version={version} />}
-          {/* Stays mounted so a half-typed entry isn't lost. */}
-          <div style={{ display: tab === 'history' && historyView === 'activities' ? 'flex' : 'none', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 760, margin: '0 auto' }}>
-            <ActivityTab active={active && tab === 'history' && historyView === 'activities'} version={version} onChange={refresh} />
-          </div>
-          {/* Stays mounted so a preview survives a look at another tab. */}
-          <div style={{ display: tab === 'import' ? 'flex' : 'none', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 760, margin: '0 auto' }}>
-            <Import onImported={refresh} />
-          </div>
+
+          {tab === 'trends' && <SubTabs options={TRENDS_VIEWS} value={trendsView} onChange={setTrendsView} isMobile={isMobile} />}
+          {tab === 'trends' && trendsView === 'charts' && <ChartsTab active={active} version={version} />}
           {/* Stays mounted so the search is still there after a look elsewhere. */}
-          <div style={{ display: tab === 'exercises' ? 'contents' : 'none' }}>
+          <div style={{ display: tab === 'trends' && trendsView === 'exercises' ? 'contents' : 'none' }}>
             <ExercisesTab exercises={exercises} onChange={setExercises} />
+          </div>
+
+          {tab === 'log' && <SubTabs options={LOG_VIEWS} value={logView} onChange={setLogView} isMobile={isMobile} />}
+          {/* The entry forms stay mounted so half-typed numbers aren't lost. */}
+          <div style={{ display: tab === 'log' && logView === 'daily' ? 'block' : 'none' }}>
+            <DailyTab active={active && tab === 'log' && logView === 'daily'} focus={focus} />
+          </div>
+          <div style={{ display: tab === 'log' && logView === 'activity' ? 'flex' : 'none', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 760, margin: '0 auto' }}>
+            <ActivityTab active={active && tab === 'log' && logView === 'activity'} version={version} onChange={refresh} />
+          </div>
+          {tab === 'log' && logView === 'workouts' && <History days={days} />}
+          {/* Stays mounted so a preview survives a look at another tab. */}
+          <div style={{ display: tab === 'log' && logView === 'import' ? 'flex' : 'none', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 760, margin: '0 auto' }}>
+            <Import onImported={refresh} />
           </div>
         </div>
       </div>
       <AddButton
         onDaily={() => {
-          setTab('daily');
+          setTab('log');
+          setLogView('daily');
           setFocus((n) => n + 1);
         }}
         onAdded={() => {
