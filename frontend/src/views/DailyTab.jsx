@@ -17,8 +17,9 @@ const NOTES = [
 ];
 const TEXT_KEYS = NOTES.map(([key]) => key);
 const CALORIE_KEYS = ['burned_total', 'burned_active', 'calories_in', 'carbs_g', 'fat_g', 'protein_g'];
+// Weight isn't averaged by the week: the Trends tab shows its smoothed trend.
 const AVERAGES = [
-  ['weight', 'Home (lb)'], ['weight_pf', 'PF (lb)'], ['calories_in', 'Eaten'], ['burned_total', 'Burned'], ['burned_active', 'Active'],
+  ['calories_in', 'Eaten'], ['burned_total', 'Burned'], ['burned_active', 'Active'],
   ['balance', 'Balance'], ['carbs_g', 'Carbs (g)'], ['fat_g', 'Fat (g)'], ['protein_g', 'Protein (g)'],
 ];
 const field = { background: 'var(--panel-2)', border: '1px solid var(--border-strong)', color: 'var(--text)', borderRadius: 8, padding: '9px 10px', fontSize: 16, width: '100%', minWidth: 0 };

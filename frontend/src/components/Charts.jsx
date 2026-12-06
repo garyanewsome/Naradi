@@ -3,6 +3,7 @@
 // the same with a mouse, a thumb or a keyboard.
 import { useEffect, useRef, useState } from 'react';
 import { addDays, parseISODate } from '../lib/dates.js';
+import { smooth, trendChange } from '../lib/trend.js';
 import { card, dim, number, outline } from '../views/workoutStyles.js';
 
 const AXIS = { fill: 'var(--text-dim)', fontSize: 11 };
@@ -200,23 +201,31 @@ export function Line({ title, controls, points, start, end, valueHeading }) {
 // Two series on one scale: the first solid in the accent color, the second
 // dashed and neutral, so they differ by more than color. points:
 // [{ date, a, b, detail }], oldest first; a or b may be null.
-export function PairLine({ title, names, points, start, end }) {
+export function PairLine({ title, names, points, start, end, trend = false }) {
   const [ref, width] = useWidth();
+  // A trend chart is taller and trims the axis close to the data, so a slow drift is visible.
+  const H = trend ? 270 : HEIGHT;
   const [active, setActive] = useState(null);
   const shown = points[active] || points[points.length - 1];
   const all = points.flatMap((p) => [p.a, p.b]).filter((v) => v !== null);
-  const pad = Math.max((Math.max(...all) - Math.min(...all)) * 0.15, Math.max(...all) * 0.05, 1);
+  const spread = Math.max(...all) - Math.min(...all);
+  const pad = trend ? Math.max(spread * 0.12, 1) : Math.max(spread * 0.15, Math.max(...all) * 0.05, 1);
   const values = ticks(Math.max(Math.min(...all) - pad, 0), Math.max(...all) + pad);
   const [low, high] = [values[0], values[values.length - 1]];
   const day = (iso) => parseISODate(iso).getTime();
   const left = MARGIN.left + 8;
   const right = width - MARGIN.right - 8;
   const x = (iso) => left + ((day(iso) - day(start)) / (day(end) - day(start) || 1)) * (right - left);
-  const y = (value) => MARGIN.top + (HEIGHT - MARGIN.top - MARGIN.bottom) * (1 - (value - low) / (high - low));
+  const y = (value) => MARGIN.top + (H - MARGIN.top - MARGIN.bottom) * (1 - (value - low) / (high - low));
   const styles = [
     { key: 'a', color: 'var(--accent)', dash: undefined },
     { key: 'b', color: 'var(--text-dim)', dash: '5 4' },
   ];
+  // With `trend`, the readings fade back to dots and a smoothed line shows the direction.
+  const lines = trend ? styles.map((style) => ({ ...style, line: smooth(points, style.key) })) : [];
+  const changes = trend
+    ? styles.map(({ key }, i) => ({ name: names[i], ...trendChange(points, key) })).filter((c) => c.change !== undefined)
+    : [];
 
   return (
     <ChartCard
@@ -229,12 +238,15 @@ export function PairLine({ title, names, points, start, end }) {
     >
       <div ref={ref} onPointerLeave={() => setActive(null)}>
         {width > 0 && (
-          <svg width={width} height={HEIGHT} style={{ display: 'block' }}>
+          <svg width={width} height={H} style={{ display: 'block' }}>
             <YAxis values={values} y={y} width={width} />
-            <text x={left} y={HEIGHT - 6} style={AXIS}>{shortDate(start)}</text>
-            <text x={right} y={HEIGHT - 6} textAnchor="end" style={AXIS}>{shortDate(end)}</text>
+            <text x={left} y={H - 6} style={AXIS}>{shortDate(start)}</text>
+            <text x={right} y={H - 6} textAnchor="end" style={AXIS}>{shortDate(end)}</text>
             {styles.map(({ key, color, dash }) => (
-              <polyline key={key} points={points.filter((p) => p[key] !== null).map((p) => `${x(p.date)},${y(p[key])}`).join(' ')} fill="none" stroke={color} strokeWidth="2" strokeDasharray={dash} strokeLinejoin="round" strokeLinecap="round" />
+              <polyline key={key} points={points.filter((p) => p[key] !== null).map((p) => `${x(p.date)},${y(p[key])}`).join(' ')} fill="none" stroke={color} strokeWidth={trend ? 1 : 2} strokeDasharray={dash} opacity={trend ? 0.4 : 1} />
+            ))}
+            {lines.map(({ key, color, dash, line }) => (
+              <polyline key={`trend-${key}`} points={line.map((p) => `${x(p.date)},${y(p.value)}`).join(' ')} fill="none" stroke={color} strokeWidth="3" strokeDasharray={dash} strokeLinecap="round" strokeLinejoin="round" />
             ))}
             {points.map((point, i) => (
               <g key={point.date} {...interactive(i, setActive, `${shortDate(point.date)}: ${point.detail}`)}>
@@ -260,7 +272,18 @@ export function PairLine({ title, names, points, start, end }) {
             {names[i]}
           </span>
         ))}
+        {trend && <span>Dots are weigh-ins; the thick line is the smoothed trend.</span>}
       </div>
+      {changes.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, fontSize: 13 }}>
+          {changes.map((c) => (
+            <span key={c.name}>
+              <strong>{c.name}</strong> trend {number(Math.round(c.from * 10) / 10)} → {number(Math.round(c.to * 10) / 10)} lb
+              {' '}({c.change > 0 ? '+' : c.change < 0 ? '−' : ''}{number(Math.abs(Math.round(c.change * 10) / 10))})
+            </span>
+          ))}
+        </div>
+      )}
     </ChartCard>
   );
 }

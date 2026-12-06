@@ -56,7 +56,9 @@ export default function DailyCharts({ active, weeks }) {
   return (
     <>
       {weights.length > 0 && (
-        <PairLine key={`weight-${data.range}`} title="Weight (lb)" names={['Home', 'PF']} points={weights} {...range(weights)} />
+        <div style={{ gridColumn: '1 / -1' }}>
+          <PairLine key={`weight-${data.range}`} title="Weight trend (lb)" names={['Home', 'PF']} points={weights} trend {...range(weights)} />
+        </div>
       )}
       {calories.length > 0 && (
         <PairLine key={`calories-${data.range}`} title="Calories eaten and burned" names={['Eaten', 'Burned']} points={calories} {...range(calories)} />
