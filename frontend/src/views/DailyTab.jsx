@@ -4,7 +4,7 @@ import { Table, shortDate } from '../components/Charts.jsx';
 import DailyImport from '../components/DailyImport.jsx';
 import { todayISO } from '../lib/dates.js';
 import { balanceText, macroText } from '../lib/daily.js';
-import { card, dim, longDate, number, outline, solid } from './workoutStyles.js';
+import { cardGrid, card, dim, longDate, number, outline, solid } from './workoutStyles.js';
 
 const GROUPS = [
   ['Weigh-in', [['weight', 'Home (lb)'], ['weight_pf', 'PF (lb)']]],
@@ -23,6 +23,8 @@ const AVERAGES = [
 ];
 const field = { background: 'var(--panel-2)', border: '1px solid var(--border-strong)', color: 'var(--text)', borderRadius: 8, padding: '9px 10px', fontSize: 16, width: '100%', minWidth: 0 };
 const heading = { fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--accent)' };
+
+const column = { display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 };
 
 function dayLine(day) {
   return [
@@ -195,7 +197,8 @@ export default function DailyTab({ active, focus, onSaved }) {
   const days = all ? data.days : data.days.slice(0, 14);
 
   return (
-    <>
+    <div style={{ ...cardGrid, gap: 16 }}>
+      <div style={column}>
       {importing ? (
         <DailyImport
           onClose={() => setImporting(false)}
@@ -276,7 +279,9 @@ export default function DailyTab({ active, focus, onSaved }) {
           {message && <span role="status" style={{ fontSize: 13, color: 'var(--accent)' }}>{message}</span>}
         </div>
       </form>
+      </div>
 
+      <div style={column}>
       <Weeks now={data.this_week} before={data.last_week} />
 
       {data.days.length > 0 && (
@@ -305,6 +310,7 @@ export default function DailyTab({ active, focus, onSaved }) {
           )}
         </section>
       )}
-    </>
+      </div>
+    </div>
   );
 }

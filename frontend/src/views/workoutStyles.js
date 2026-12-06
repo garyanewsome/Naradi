@@ -2,6 +2,9 @@
 import { parseISODate } from '../lib/dates.js';
 
 export const card = { background: 'var(--panel)', border: '1px solid var(--border)', borderRadius: 12, padding: '14px 16px' };
+// Cards flow into as many columns as fit (one on a phone), top-aligned so an
+// opened card doesn't stretch its neighbour.
+export const cardGrid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 420px), 1fr))', gap: 12, alignItems: 'start' };
 export const dim = { fontSize: 12, color: 'var(--text-dim)' };
 export const outline = { background: 'transparent', border: '1px solid var(--accent-glow)', color: 'var(--accent)', borderRadius: 8, padding: '7px 14px', fontSize: 13, fontWeight: 600 };
 export const solid = { ...outline, background: 'var(--accent)', color: 'var(--accent-text)' };
