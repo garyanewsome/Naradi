@@ -16,7 +16,7 @@ export default function RecapCard({ active }) {
     if (!active) return undefined;
     const load = () => latestRecap().then(setRecap).catch(() => {});
     load();
-    // Picks up Sunday evening's recap on a page left open.
+    // Picks up the overnight recap on a page left open.
     const timer = setInterval(load, 300000);
     return () => clearInterval(timer);
   }, [active]);

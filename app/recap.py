@@ -1,8 +1,10 @@
 """The Sunday recap: facts from recap_facts.py, laid out by code, with a few
 sentences from the chat model on top.
 
-Generated for the week (Monday to Sunday) on Sunday at 8pm, saved to the
-vault once, and shown on the Today page. If Naradi was down then, it catches
+Generated for the week (Monday to Sunday) overnight on Saturday, at 3am
+Sunday app time, so it is ready Sunday morning. It is saved to the vault once
+and shown on the Today page. Sunday itself is still empty at that point;
+Update on the Today card rebuilds it later with Sunday included. If Naradi was down then, it catches
 up the next time it's running. The model only writes words: a summary with
 any number that isn't in the facts is thrown away."""
 
@@ -24,7 +26,7 @@ from app.trends import monday_of
 logger = logging.getLogger("naradi")
 router = APIRouter()
 
-RECAP_HOUR = 20  # Sunday, app time
+RECAP_HOUR = 3  # Sunday, app time (Saturday night)
 CHECK_SECONDS = 600
 MAX_LISTED = 25
 _lock = threading.Lock()

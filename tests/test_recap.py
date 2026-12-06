@@ -24,11 +24,14 @@ def at(day, hour=12):
 class ScheduleTests(unittest.TestCase):
     def test_due_week(self):
         for now, expected in (
-            (at(date(2026, 11, 22), 19), date(2026, 11, 9)),  # Sunday before 8pm
+            (at(date(2026, 11, 21), 23), date(2026, 11, 9)),  # Saturday evening, not yet
+            (at(date(2026, 11, 22), 2), date(2026, 11, 9)),  # Sunday before 3am
+            (at(date(2026, 11, 22), 3), MONDAY),  # ready for Sunday morning
             (at(date(2026, 11, 22), 20), MONDAY),
             (at(date(2026, 11, 23), 0), MONDAY),
             (at(date(2026, 11, 28), 23), MONDAY),  # Saturday
-            (at(date(2026, 11, 29), 20), date(2026, 11, 23)),
+            (at(date(2026, 11, 29), 2), MONDAY),
+            (at(date(2026, 11, 29), 3), date(2026, 11, 23)),
         ):
             with self.subTest(now=now):
                 self.assertEqual(recap.due_week(now), expected)
