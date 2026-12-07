@@ -1,10 +1,11 @@
 # AppArmor profile for planner-postgres
 
-Today `k8s/planner-postgres.yaml` sets `appArmorProfile: Unconfined` on the pod
-(see the comment there). This replaces that with a profile that is the
-containerd default plus the one signal rule Postgres needs. **Nothing here is
-live until you do the steps below, and none of it has been tested on the
-server** (it needs sudo). `Unconfined` stays in the manifest until step 4.
+`k8s/planner-postgres.yaml` used to set `appArmorProfile: Unconfined` on the
+pod. It now uses a profile that is the containerd default plus the one signal
+rule Postgres needs. **Done 2026-12-06:** installed, tried in complain mode (no
+ALLOWED lines), then enforced; Postgres came back Running in 6 seconds after
+two forced deletes. The steps below are how it was done, and how to redo it on
+a new server.
 
 The profile is `k8s/apparmor/naradi-postgres`; the helper is
 `scripts/apparmor-postgres.sh`. Run both on the homelab server, from the repo.
