@@ -61,6 +61,13 @@
   --accent-wash: rgba(199, 200, 204, 0.1);
 }
 
+[data-view="graph"] {
+  --accent: #b58cff;
+  --accent-text: #1c0f33;
+  --accent-glow: rgba(181, 140, 255, 0.4);
+  --accent-wash: rgba(181, 140, 255, 0.1);
+}
+
 [data-view="trends"] {
   --accent: #2fd4c4;
   --accent-text: #032b27;
