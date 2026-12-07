@@ -28,7 +28,7 @@ from app.db import (
     update_message_content,
 )
 from app.planner import notes_routes, sketches, tasks, todo, trackers
-from app import activities, chores, connector, daily_import, daily_log, entertainment, nav_order, persona, recap, trends, workout_charts, workout_import, workouts
+from app import activities, chores, connector, daily_import, daily_log, entertainment, nav_order, notes_graph, persona, recap, trends, workout_charts, workout_import, workouts
 from app.planner import core
 
 logger = logging.getLogger("naradi")
@@ -50,6 +50,7 @@ app.include_router(sketches.router)
 app.include_router(trends.router)
 app.include_router(recap.router)
 app.include_router(nav_order.router)
+app.include_router(notes_graph.router)
 app.include_router(persona.router)
 app.include_router(workout_charts.router)
 init_db()

@@ -102,6 +102,18 @@ export const ITEMS = [
     ),
   },
   {
+    key: 'graph',
+    label: 'Graph',
+    icon: (color) => (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <circle cx="3.5" cy="4" r="1.6" stroke={color} strokeWidth="1.3" />
+        <circle cx="12.5" cy="5" r="1.6" stroke={color} strokeWidth="1.3" />
+        <circle cx="7" cy="12.5" r="1.6" stroke={color} strokeWidth="1.3" />
+        <path d="M5 4.4l6 .4M4.3 5.4l2 5.6M11.7 6.4L8 11.3" stroke={color} strokeWidth="1.1" strokeLinecap="round" />
+      </svg>
+    ),
+  },
+  {
     key: 'trends',
     label: 'Trends',
     icon: (color) => (
