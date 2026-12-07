@@ -18,9 +18,10 @@ export default function GraphView({ onOpenDrawer, active }) {
   const [neighbours, setNeighbours] = useState(3);
   const [selected, setSelected] = useState(null);
   const [query, setQuery] = useState('');
+  const [folder, setFolder] = useState(null);
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
-  const state = useRef({ layout: null, view: { x: 0, y: 0, k: 1 }, size: { w: 600, h: 500 }, selected: null, frame: 0 });
+  const state = useRef({ layout: null, view: { x: 0, y: 0, k: 1 }, size: { w: 600, h: 500 }, selected: null, folder: null, frame: 0 });
 
   useEffect(() => {
     if (!active) return;
@@ -74,6 +75,7 @@ export default function GraphView({ onOpenDrawer, active }) {
       const [x2, y2] = at(s.layout.points[link.b]);
       const a = graph.nodes[link.a].id;
       const b = graph.nodes[link.b].id;
+      if (s.folder && (topFolder(nodesById.get(a)) !== s.folder || topFolder(nodesById.get(b)) !== s.folder)) continue;
       const lit = s.selected && (a === s.selected || b === s.selected);
       ctx.beginPath();
       ctx.moveTo(x1, y1);
@@ -91,8 +93,9 @@ export default function GraphView({ onOpenDrawer, active }) {
     graph.nodes.forEach((node, i) => {
       const [px, py] = at(s.layout.points[i]);
       if (px < -20 || py < -20 || px > w + 20 || py > h + 20) return;
-      const dimmed = near && !near.has(node.id);
-      ctx.globalAlpha = dimmed ? 0.18 : 1;
+      const outside = s.folder && topFolder(node) !== s.folder;
+      const dimmed = outside || (near && !near.has(node.id));
+      ctx.globalAlpha = outside ? 0.06 : dimmed ? 0.18 : 1;
       ctx.beginPath();
       ctx.arc(px, py, radius(node) * Math.min(Math.max(k, 0.7), 2), 0, Math.PI * 2);
       ctx.fillStyle = folders.get(topFolder(node)) || accent;
@@ -103,7 +106,7 @@ export default function GraphView({ onOpenDrawer, active }) {
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
-      if ((near ? named.has(node.id) : k > 2.2 && node.degree > 1) || node.id === s.hover) labelled.push([node, px, py]);
+      if (!outside && ((near ? named.has(node.id) : k > 2.2 && node.degree > 1) || node.id === s.hover)) labelled.push([node, px, py]);
     });
     ctx.font = '12px system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -116,7 +119,7 @@ export default function GraphView({ onOpenDrawer, active }) {
       ctx.fillStyle = text;
       ctx.fillText(label, px, py - radius(node) - 5);
     });
-  }, [graph, folders, related]);
+  }, [graph, folders, related, nodesById]);
 
   // Build the layout when the graph arrives, then let it settle.
   useEffect(() => {
@@ -138,8 +141,26 @@ export default function GraphView({ onOpenDrawer, active }) {
 
   useEffect(() => {
     state.current.selected = selected;
+    state.current.folder = folder;
     draw();
-  }, [selected, draw]);
+  }, [selected, folder, draw]);
+
+  const reset = () => {
+    const s = state.current;
+    setSelected(null);
+    setQuery('');
+    setFolder(null);
+    if (s.layout) s.view = s.layout.fit(s.size.w, s.size.h);
+    s.selected = null;
+    s.folder = null;
+    draw();
+  };
+
+  const counts = useMemo(() => {
+    const found = new Map();
+    (graph?.nodes || []).forEach((n) => found.set(topFolder(n), (found.get(topFolder(n)) || 0) + 1));
+    return found;
+  }, [graph]);
 
   useEffect(() => {
     const wrap = wrapRef.current;
@@ -257,7 +278,10 @@ export default function GraphView({ onOpenDrawer, active }) {
           </div>
         </div>
         <aside style={{ ...card, width: isMobile ? 'auto' : 300, flexShrink: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a note" style={{ ...field, flex: 'none' }} />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a note" style={field} />
+            <button type="button" onClick={reset} style={{ ...outline, flexShrink: 0 }}>Reset</button>
+          </div>
           {matches.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {matches.map((m) => (
@@ -289,14 +313,20 @@ export default function GraphView({ onOpenDrawer, active }) {
             </>
           ) : (
             <div style={dim}>
-              Each dot is a note. Grey lines join notes that are alike in meaning; bright lines are links you wrote. Tap a dot to see what it's connected to, drag to move, scroll or use + and − to zoom.
+              Each dot is a note. Grey lines join notes that are alike in meaning; bright lines are links you wrote. Tap a dot to see what it's connected to, tap a folder below to show only that folder, drag to move, scroll or use + and − to zoom.
             </div>
           )}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', marginTop: 'auto' }}>
             {[...folders].map(([name, color]) => (
-              <span key={name} style={{ ...dim, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <span style={{ width: 8, height: 8, borderRadius: 4, background: color }} />{name}
-              </span>
+              <button
+                key={name}
+                type="button"
+                aria-pressed={folder === name}
+                onClick={() => setFolder(folder === name ? null : name)}
+                style={{ ...dim, display: 'inline-flex', alignItems: 'center', gap: 5, background: folder === name ? 'var(--accent-wash)' : 'transparent', border: `1px solid ${folder === name ? 'var(--accent-glow)' : 'transparent'}`, borderRadius: 6, padding: '3px 6px', opacity: folder && folder !== name ? 0.5 : 1 }}
+              >
+                <span style={{ width: 8, height: 8, borderRadius: 4, background: color }} />{name} <span>({counts.get(name)})</span>
+              </button>
             ))}
           </div>
         </aside>
