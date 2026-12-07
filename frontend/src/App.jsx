@@ -8,6 +8,7 @@ import TrackersView from './views/TrackersView.jsx';
 import WorkoutsView from './views/WorkoutsView.jsx';
 import ChoresView from './views/ChoresView.jsx';
 import EntertainmentView from './views/EntertainmentView.jsx';
+import GraphView from './views/GraphView.jsx';
 import TrendsView from './views/TrendsView.jsx';
 import SettingsView from './views/SettingsView.jsx';
 import TodoView from './views/TodoView.jsx';
@@ -16,7 +17,7 @@ import SketchView from './views/SketchView.jsx';
 import SystemView from './views/SystemView.jsx';
 import { checkAuth, pingHealth } from './api/index.js';
 
-const VIEWS = ['today', 'chat', 'tasks', 'todo', 'notes', 'habits', 'chores', 'workouts', 'entertainment', 'trends', 'sketch', 'settings', 'system'];
+const VIEWS = ['today', 'chat', 'tasks', 'todo', 'notes', 'habits', 'chores', 'workouts', 'entertainment', 'graph', 'trends', 'sketch', 'settings', 'system'];
 const LAST_VIEW_KEY = 'naradi:lastView';
 
 function initialView() {
@@ -151,6 +152,9 @@ export default function App() {
       </div>
       <div style={{ display: view === 'entertainment' ? 'contents' : 'none' }}>
         <EntertainmentView onOpenDrawer={() => setDrawerOpen(true)} active={view === 'entertainment'} />
+      </div>
+      <div style={{ display: view === 'graph' ? 'contents' : 'none' }}>
+        <GraphView onOpenDrawer={() => setDrawerOpen(true)} active={view === 'graph'} />
       </div>
       <div style={{ display: view === 'trends' ? 'contents' : 'none' }}>
         <TrendsView onOpenDrawer={() => setDrawerOpen(true)} active={view === 'trends'} />

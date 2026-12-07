@@ -11,6 +11,7 @@ export * from './sketches';
 export * from './fitness';
 export * from './chores';
 export * from './trends';
+export * from './graph';
 export * from './settings';
 export * from './recap';
 export * from './entertainment';
