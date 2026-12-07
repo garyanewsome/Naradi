@@ -19,15 +19,18 @@ spec:
       labels:
         app: planner-postgres
     spec:
-      # AppArmor off for this pod only. The host's containerd profile refuses
-      # signals between Postgres' own processes (their label carries an extra
-      # "//&unconfined"), which leaves it stuck in recovery after any unclean
-      # stop: "could not signal for checkpoint: Permission denied". Seen in
-      # dmesg as apparmor="DENIED" operation="signal". Replace with a custom
-      # profile that allows it when there is one.
+      # A custom AppArmor profile for this pod: containerd's default plus the
+      # one thing it refuses, signals between Postgres' own processes (their
+      # label carries an extra "//&unconfined"). With the default profile that
+      # left Postgres stuck in recovery after any unclean stop: "could not
+      # signal for checkpoint: Permission denied". The profile has to be loaded
+      # on the node first: k8s/apparmor/naradi-postgres, installed with
+      # scripts/apparmor-postgres.sh (docs/apparmor-postgres.md). In use since
+      # 2026-12-06; before that this was `type: Unconfined`.
       securityContext:
         appArmorProfile:
-          type: Unconfined
+          type: Localhost
+          localhostProfile: naradi-postgres
       containers:
       - name: postgres
         image: postgres:16-alpine
