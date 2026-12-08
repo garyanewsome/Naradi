@@ -121,17 +121,6 @@ def sync(dry_run: bool = False, extra_files: list[str] | None = None) -> dict:
     }
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument(
-        "--also", action="append", default=[], metavar="PATH",
-        help="also scan this vault-relative .md file, for a one-off import (repeatable)",
-    )
-    args = parser.parse_args()
-    print(sync(dry_run=args.dry_run, extra_files=args.also))
-
-
 def get_imported_vault_task_keys() -> set[str]:
     with core._connect() as conn:
         rows = conn.execute("SELECT task_key FROM vault_task_imports").fetchall()
@@ -166,3 +155,14 @@ def init_tables(conn) -> None:
         )
         """
     )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--also", action="append", default=[], metavar="PATH",
+        help="also scan this vault-relative .md file, for a one-off import (repeatable)",
+    )
+    args = parser.parse_args()
+    print(sync(dry_run=args.dry_run, extra_files=args.also))
