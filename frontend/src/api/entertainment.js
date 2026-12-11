@@ -10,4 +10,6 @@ const entertainmentWrite = (url, method, payload) =>
   });
 export const saveEntertainment = (entry, id) =>
   entertainmentWrite(id ? `/entertainment/${id}` : '/entertainment', id ? 'PUT' : 'POST', entry);
+export const renameEntertainmentGroup = (from, to) =>
+  entertainmentWrite('/entertainment/groups/rename', 'POST', { old: from, new: to });
 export const deleteEntertainment = (id) => entertainmentWrite(`/entertainment/${id}`, 'DELETE');

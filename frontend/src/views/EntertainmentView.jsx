@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import TopBar from '../components/TopBar.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
-import { deleteEntertainment, listEntertainment, saveEntertainment } from '../api/index.js';
+import { deleteEntertainment, listEntertainment, renameEntertainmentGroup, saveEntertainment } from '../api/index.js';
 import { card, dim, longDate, outline, solid } from './workoutStyles.js';
 
 const STATUSES = [
@@ -230,7 +230,7 @@ function grouped(entries) {
 }
 
 // A series or other group inside a section: its own bordered box that folds.
-function GroupBox({ name, count, children }) {
+function GroupBox({ name, count, onRename, children }) {
   const [open, setOpen] = useState(false);
   return (
     <div style={{ border: '1px solid var(--border-strong)', borderRadius: 10, margin: '8px 0', padding: '0 12px' }}>
@@ -243,8 +243,48 @@ function GroupBox({ name, count, children }) {
         {name}
         <span style={{ ...dim, marginLeft: 'auto' }}>{count} {open ? '▾' : '▸'}</span>
       </button>
-      {open && <div style={{ paddingBottom: 6 }}>{children}</div>}
+      {open && (
+        <div style={{ paddingBottom: 6 }}>
+          {children}
+          <button type="button" onClick={() => onRename(name)} aria-label={`Rename group ${name}`} style={{ ...small, margin: '4px 0' }}>Rename group</button>
+        </div>
+      )}
     </div>
+  );
+}
+
+function RenameGroup({ name, onSave, onClose }) {
+  const [value, setValue] = useState(name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await onSave(value);
+      onClose();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Overlay label="Rename group" onClose={onClose}>
+      <form onSubmit={submit} style={{ ...card, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <label style={label}>
+          Rename “{name}” for everything in it
+          <input value={value} onChange={(e) => setValue(e.target.value)} maxLength={100} autoFocus required style={field} />
+        </label>
+        {error && <div role="alert" style={alertText}>{error}</div>}
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button type="submit" disabled={busy} style={solid}>{busy ? 'Saving…' : 'Rename'}</button>
+          <button type="button" onClick={onClose} style={outline}>Cancel</button>
+        </div>
+      </form>
+    </Overlay>
   );
 }
 
@@ -264,6 +304,7 @@ function Folding({ title, count, children }) {
 export default function EntertainmentView({ onOpenDrawer, active }) {
   const [data, setData] = useState(null);
   const [editing, setEditing] = useState(null); // an entry, 'new', or null
+  const [renaming, setRenaming] = useState(null); // a group name, or null
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
   const isMobile = useIsMobile();
@@ -306,7 +347,7 @@ export default function EntertainmentView({ onOpenDrawer, active }) {
         <Row key={entry.id} entry={entry} detail={detail?.(entry)} actions={actions?.(entry)} onEdit={setEditing} />
       ));
       return group ? (
-        <GroupBox key={group} name={group} count={inGroup.length}>{rows}</GroupBox>
+        <GroupBox key={group} name={group} count={inGroup.length} onRename={setRenaming}>{rows}</GroupBox>
       ) : (
         <div key=" ">{rows}</div>
       );
@@ -436,6 +477,14 @@ export default function EntertainmentView({ onOpenDrawer, active }) {
           <path d="M15 4v22M4 15h22" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
         </svg>
       </button>
+
+      {renaming && (
+        <RenameGroup
+          name={renaming}
+          onClose={() => setRenaming(null)}
+          onSave={async (value) => setData(await renameEntertainmentGroup(renaming, value))}
+        />
+      )}
 
       {editing && (
         <EntryForm

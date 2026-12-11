@@ -68,6 +68,7 @@ POST /conversations/{conversation_id}/messages/{message_id}/resend
 POST /daily-import
 POST /daily-import/auto
 POST /entertainment
+POST /entertainment/groups/rename
 POST /habits
 POST /habits/log
 POST /login

@@ -145,6 +145,22 @@ class EntertainmentTests(unittest.TestCase):
         self.assertEqual(self.add(title="You", status="recommended").status_code, 200)
         self.assertEqual(self.add(title="Silo", status="seen").status_code, 422)
 
+    def test_rename_group(self):
+        self.add(group_name="other", status="done")
+        self.add(title="Oh Hi", kind="movie", group_name="other")
+        self.add(title="TOS", group_name="Star Trek")
+        rename = lambda old, new: self.client.post("/entertainment/groups/rename", json={"old": old, "new": new})
+
+        def groups():
+            return [e["group_name"] for e in self.entries()]
+
+        self.assertEqual(rename("other", "  Other ").status_code, 200)
+        self.assertEqual(groups(), ["Other", "Other", "Star Trek"])
+        self.assertEqual(rename("Other", "  ").status_code, 400)
+        self.assertEqual(rename("Nope", "Other").status_code, 404)
+        self.assertEqual(rename("Other", "star trek").status_code, 200)
+        self.assertEqual(groups(), ["Star Trek"] * 3)
+
     def test_movies_have_no_episodes(self):
         self.add(kind="movie", season=2, episode=4)
         self.assertEqual((self.entries()[0]["season"], self.entries()[0]["episode"]), (None, None))
