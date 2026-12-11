@@ -122,6 +122,24 @@ def update(entry_id: int, entry: Entry) -> bool:
     return found
 
 
+def rename_group(old: str, new: str) -> bool:
+    """Renames a group on every entry in it, TV and movies, whatever their
+    status. Renaming onto another group's name merges the two."""
+    name = _tidy(new)
+    if not name:
+        raise ValueError("Give the group a name")
+    with core._connect() as conn:
+        _lock(conn)
+        rows = conn.execute("SELECT DISTINCT group_name FROM entertainment WHERE group_name IS NOT NULL").fetchall()
+        # Joining a group keeps the spelling it already has.
+        name = next((r["group_name"] for r in rows if r["group_name"] != old and r["group_name"].casefold() == name.casefold()), name)
+        found = conn.execute(
+            "UPDATE entertainment SET group_name = %s, updated_at = now() WHERE group_name = %s", (name, old)
+        ).rowcount > 0
+    _changed.set()  # after the commit
+    return found
+
+
 def delete(entry_id: int) -> bool:
     with core._connect() as conn:
         found = conn.execute("DELETE FROM entertainment WHERE id = %s", (entry_id,)).rowcount > 0
@@ -260,6 +278,17 @@ def get_entertainment():
 @router.post("/entertainment")
 def post_entry(entry: Entry):
     _refuse(lambda: add(entry))
+    return _page()
+
+
+class GroupRename(BaseModel):
+    old: str = Field(max_length=100)
+    new: str = Field(max_length=100)
+
+
+@router.post("/entertainment/groups/rename")
+def post_group_rename(rename: GroupRename):
+    _found(_refuse(lambda: rename_group(rename.old, rename.new)))
     return _page()
 
 
