@@ -530,6 +530,14 @@ export default function TasksView({ onOpenDrawer }) {
     e.dataTransfer.effectAllowed = 'move';
   }
 
+  // Also called on drop: a card moved to another box is rebuilt there, so its
+  // own dragend never arrives and it would stay faded.
+  function endDrag() {
+    setDraggingTaskId(null);
+    setDragOverTaskId(null);
+    setDragOverKey(null);
+  }
+
   async function moveTaskToQuadrant(taskId, quadrantKey) {
     const task = tasks.find((t) => t.id === taskId);
     if (!task || task.quadrant === quadrantKey) return;
@@ -543,7 +551,7 @@ export default function TasksView({ onOpenDrawer }) {
 
   async function handleDrop(e, quadrant) {
     e.preventDefault();
-    setDragOverKey(null);
+    endDrag();
     const taskId = Number(e.dataTransfer.getData('text/plain'));
     await moveTaskToQuadrant(taskId, quadrant.key);
   }
@@ -551,8 +559,7 @@ export default function TasksView({ onOpenDrawer }) {
   async function handleDropOnTask(e, quadrant, targetTask) {
     e.preventDefault();
     e.stopPropagation(); // don't also fire the box-level onDrop for this same drop
-    setDragOverKey(null);
-    setDragOverTaskId(null);
+    endDrag();
     const taskId = Number(e.dataTransfer.getData('text/plain'));
     if (taskId === targetTask.id) return;
 
@@ -622,11 +629,7 @@ export default function TasksView({ onOpenDrawer }) {
               isDragOver={dragOverKey === q.key}
               dragOverTaskId={dragOverTaskId}
               draggingTaskId={draggingTaskId}
-              onDragEnd={() => {
-                setDraggingTaskId(null);
-                setDragOverTaskId(null);
-                setDragOverKey(null);
-              }}
+              onDragEnd={endDrag}
               isMobile={isMobile}
               onDragOver={(e) => {
                 e.preventDefault();

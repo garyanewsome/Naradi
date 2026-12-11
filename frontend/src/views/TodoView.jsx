@@ -264,6 +264,9 @@ export default function TodoView({ onOpenDrawer, onAttentionChange }) {
   }
 
   async function handleMoveItem(itemId, targetListId) {
+    // The row leaves this list, so its own dragend never arrives.
+    setDraggingItemId(null);
+    setDragOverItemId(null);
     if (activeId === 'today' || activeId === 'tomorrow') {
       await updateTodoItem(itemId, { list_id: targetListId });
       refreshLists();
