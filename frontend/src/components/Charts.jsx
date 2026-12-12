@@ -1,7 +1,7 @@
 // Small single-series SVG charts for the Fitness page. Hovering, tapping or
 // tabbing to a mark puts its details in the line above the plot, which works
 // the same with a mouse, a thumb or a keyboard.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { addDays, parseISODate } from '../lib/dates.js';
 import { smooth, trendChange } from '../lib/trend.js';
 import { card, dim, number, outline } from '../views/workoutStyles.js';
@@ -27,14 +27,19 @@ function ticks(low, high, count = 4) {
 }
 
 function useWidth() {
-  const ref = useRef(null);
+  const observer = useRef(null);
   const [width, setWidth] = useState(0);
-  useEffect(() => {
-    // Reports 0 while the tab is hidden, and again once it's shown.
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)));
-    observer.observe(ref.current);
-    return () => observer.disconnect();
+  // A callback ref, so the chart is measured again whenever its container is
+  // replaced, such as coming back from the table view. Reports 0 while the
+  // tab is hidden, and again once it's shown.
+  const ref = useCallback((element) => {
+    observer.current?.disconnect();
+    observer.current = null;
+    if (!element) return;
+    observer.current = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)));
+    observer.current.observe(element);
   }, []);
+  useEffect(() => () => observer.current?.disconnect(), []);
   return [ref, width];
 }
 

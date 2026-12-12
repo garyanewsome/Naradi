@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { EditIcon } from '../components/chat/icons.jsx';
 import TopBar from '../components/TopBar.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
 import { deleteEntertainment, listEntertainment, renameEntertainmentGroup, saveEntertainment } from '../api/index.js';
@@ -234,21 +235,27 @@ function GroupBox({ name, count, onRename, children }) {
   const [open, setOpen] = useState(false);
   return (
     <div style={{ border: '1px solid var(--border-strong)', borderRadius: 10, margin: '8px 0', padding: '0 12px' }}>
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, background: 'transparent', border: 'none', padding: '10px 0', color: 'var(--text)', textAlign: 'left', fontSize: 14, fontWeight: 600 }}
-      >
-        {name}
-        <span style={{ ...dim, marginLeft: 'auto' }}>{count} {open ? '▾' : '▸'}</span>
-      </button>
-      {open && (
-        <div style={{ paddingBottom: 6 }}>
-          {children}
-          <button type="button" onClick={() => onRename(name)} aria-label={`Rename group ${name}`} style={{ ...small, margin: '4px 0' }}>Rename group</button>
-        </div>
-      )}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, background: 'transparent', border: 'none', padding: '10px 0', color: 'var(--text)', textAlign: 'left', fontSize: 14, fontWeight: 600 }}
+        >
+          {name}
+          <span style={{ ...dim, marginLeft: 'auto' }}>{count} {open ? '▾' : '▸'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onRename(name)}
+          aria-label={`Rename group ${name}`}
+          title="Rename group"
+          style={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', width: 30, height: 30, background: 'transparent', border: 'none', borderRadius: 6, color: 'var(--text-dim)', cursor: 'pointer' }}
+        >
+          <EditIcon />
+        </button>
+      </div>
+      {open && <div style={{ paddingBottom: 6 }}>{children}</div>}
     </div>
   );
 }
