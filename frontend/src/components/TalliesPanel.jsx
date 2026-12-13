@@ -233,17 +233,22 @@ export default function TalliesPanel() {
   }
 
   const selected = (tallies || []).find((t) => t.id === selectedId);
-  const groups = [...new Set((tallies || []).map((t) => t.group_name).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  const hasUngrouped = (tallies || []).some((t) => !t.group_name);
+  const named = [...new Set((tallies || []).map((t) => t.group_name).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  // Ungrouped tallies show as "Other". If a group of yours is already called
+  // that, they join it: a second "Other" would repeat its chip and section key.
+  const ownOther = named.find((g) => g.toLowerCase() === 'other');
+  const groups = ownOther ? [...named.filter((g) => g !== ownOther), ownOther] : named;
+  const groupOf = (t) => t.group_name || ownOther;
+  const hasUngrouped = (tallies || []).some((t) => !groupOf(t));
   // A filter whose group has emptied (the last tally moved out) falls back to all.
   const activeFilter = filter === 'all' || (filter === UNGROUPED && hasUngrouped) || groups.includes(filter) ? filter : 'all';
   const chips = groups.length > 0 ? [['all', 'All'], ...groups.map((g) => [g, g]), ...(hasUngrouped ? [[UNGROUPED, 'Other']] : [])] : [];
   const shown = (tallies || []).filter((t) =>
-    activeFilter === 'all' ? true : activeFilter === UNGROUPED ? !t.group_name : t.group_name === activeFilter,
+    activeFilter === 'all' ? true : activeFilter === UNGROUPED ? !groupOf(t) : groupOf(t) === activeFilter,
   );
   // Under "All", tallies sit under their group's heading; a group's own tab needs none.
   const sections = activeFilter === 'all' && groups.length > 0
-    ? [...groups.map((g) => [g, shown.filter((t) => t.group_name === g)]), ...(hasUngrouped ? [['Other', shown.filter((t) => !t.group_name)]] : [])]
+    ? [...groups.map((g) => [g, shown.filter((t) => groupOf(t) === g)]), ...(hasUngrouped ? [['Other', shown.filter((t) => !groupOf(t))]] : [])]
     : [[null, shown]];
   const gridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 };
 
