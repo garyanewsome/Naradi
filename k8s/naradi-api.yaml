@@ -59,6 +59,16 @@ spec:
               name: naradi-audioforge-secret
               key: token
               optional: true
+        # Activities are read from Otrera (the workout app). Without this
+        # secret they show as unavailable. See docs/otrera.md.
+        - name: OTRERA_URL
+          value: "http://otrera-api:8000"
+        - name: OTRERA_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: naradi-otrera-secret
+              key: token
+              optional: true
         volumeMounts:
         - name: naradi-data
           mountPath: /data

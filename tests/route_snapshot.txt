@@ -1,4 +1,3 @@
-DELETE /activities/{activity_id}
 DELETE /chores/{chore_id}
 DELETE /chores/{chore_id}/log/{on}
 DELETE /conversations/{conversation_id}
@@ -17,6 +16,7 @@ GET /auth/check
 GET /chores
 GET /chores/today
 GET /chores/{chore_id}/history
+GET /connector/activities
 GET /connector/bests
 GET /connector/exercise
 GET /connector/session
@@ -60,7 +60,6 @@ PATCH /tasks/{task_id}/complete
 PATCH /tasks/{task_id}/reopen
 PATCH /todo-items/{item_id}
 PATCH /todo-lists/{list_id}
-POST /activities
 POST /chat
 POST /chores
 POST /chores/{chore_id}/log
@@ -92,7 +91,6 @@ POST /workouts/import
 POST /workouts/import/preview
 POST /workouts/import/warnings
 POST /workouts/preview
-PUT /activities/{activity_id}
 PUT /chores/{chore_id}
 PUT /daily/{on}
 PUT /entertainment/{entry_id}

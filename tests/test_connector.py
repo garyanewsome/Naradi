@@ -49,11 +49,17 @@ class ProtocolTests(unittest.TestCase):
         )
         self.assertEqual(replies[0]["result"]["protocolVersion"], "2025-03-26")
         self.assertEqual(
-            [t["name"] for t in replies[1]["result"]["tools"]], ["lift_session", "exercise_history", "personal_bests"]
+            [t["name"] for t in replies[1]["result"]["tools"]], ["lift_session", "exercise_history", "personal_bests", "activity_totals"]
         )
         self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in replies[1]["result"]["tools"]))
         self.assertEqual([replies[2]["result"], replies[3]["error"]["code"], replies[4]["error"]["code"]], [{}, -32601, -32700])
         self.assertEqual(len(replies), 5)
+
+    def test_activity_totals_asks_its_route(self):
+        with mock.patch.object(naradi_connector, "fetch", return_value="ok") as fetch:
+            [reply] = send(rpc("tools/call", name="activity_totals", arguments={"activity": " walk ", "period": ""}))
+        self.assertEqual(reply["result"]["content"][0]["text"], "ok")
+        fetch.assert_called_once_with("/connector/activities", {"activity": "walk"})
 
     def test_problems_come_back_as_tool_errors(self):
         with mock.patch.dict(os.environ, {"NARADI_URL": ""}):

@@ -15,7 +15,6 @@ const NAMES = {
 const field = { background: 'var(--panel-2)', border: '1px solid var(--border-strong)', color: 'var(--text)', borderRadius: 8, padding: '7px 9px', fontSize: 16, width: 90 };
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 const shown = (value) => (value === null || value === undefined ? '—' : typeof value === 'number' ? number(value) : value);
-const minutes = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 // One day of the preview. `choice` holds what the user changed from the note.
 function Day({ day, choice, onChange }) {
@@ -68,13 +67,6 @@ function Day({ day, choice, onChange }) {
           Calories are “so far”. Tick if these are the day’s final numbers.
         </label>
       )}
-      {(day.new_walks > 0 || day.removed_walks > 0) && (
-        <div style={{ fontSize: 13 }}>
-          <span style={dim}>Walks: </span>
-          {day.walks.map((w) => [minutes(w.seconds), w.distance !== null && `${number(w.distance)} ${w.unit}`].filter(Boolean).join(' ')).join(', ')}
-          <span style={dim}> ({day.new_walks} new{day.removed_walks > 0 && `, replaces ${day.removed_walks} imported`})</span>
-        </div>
-      )}
       {day.warnings.map((text) => <div key={text} style={{ fontSize: 12, color: '#ffb020' }}>{text}</div>)}
     </section>
   );
@@ -90,7 +82,7 @@ function payload(day, { weights = {}, counted }) {
     else throw new Error(`${longDate(day.date)}: “${text}” isn’t a weight`);
   }
   if (fields.calories_partial && counted) Object.assign(fields, { calories_partial: false, calories_as_of: null });
-  return { date: day.date, fields, walks: day.walks, note: day.fields };
+  return { date: day.date, fields, note: day.fields };
 }
 
 export default function DailyImport({ onClose, onSaved }) {

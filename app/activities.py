@@ -1,148 +1,108 @@
-"""Activities logged one at a time: walks, rides, a deep squat sit. Gym
-lifting lives in workouts.py / workout_import.py.
+"""Activities: walks, rides, a deep squat sit. They are logged in Otrera (the
+workout app) and only read here, through its API. Gym lifting lives in
+workouts.py / workout_import.py."""
 
-An activity name is typed once and then offered again; capitals and spacing
-fold into the spelling already stored."""
+import time
+from datetime import date
 
-from datetime import date, timedelta
-from typing import Literal
+import httpx
+from fastapi import APIRouter
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
-
+from app.config import OTRERA_TOKEN, OTRERA_URL
 from app.planner import core
 
 router = APIRouter()
 
-# Offered before anything is logged. The first is the form's default.
-SUGGESTED = ("Work walk", "Walk", "Bike", "Elliptical")
+_TIMEOUT = httpx.Timeout(8.0, connect=3.0)
+_PAGE = 200  # the most Otrera gives at once
+_NAMES_FOR = 300  # seconds the list of names is reused; a failure, a fifth of that
+_names: tuple[float, list[str]] = (0.0, [])
 
 
-class ActivityRequest(BaseModel):
-    activity: str = Field(max_length=80)
-    date: date
-    minutes: float = Field(gt=0, le=1440, allow_inf_nan=False)
-    distance: float | None = Field(default=None, gt=0, le=1000, allow_inf_nan=False)
-    distance_unit: Literal["mi", "km"] = "mi"
+class Unavailable(Exception):
+    """Activities couldn't be read; the message is fit to show."""
 
 
-def _key(name: str) -> str:
-    return " ".join(name.split()).casefold()
-
-
-def _names(conn) -> dict[str, str]:
-    """Every known activity, key to spelling. The newest spelling wins."""
-    names = {_key(name): name for name in SUGGESTED}
-    for row in conn.execute("SELECT activity FROM activities ORDER BY id").fetchall():
-        names[_key(row["activity"])] = row["activity"]
-    return names
-
-
-def _clean(conn, request: ActivityRequest) -> dict:
-    name = " ".join(request.activity.split())
-    if not name:
-        raise ValueError("Name the activity")
-    if request.date > core._today() + timedelta(days=1):
-        raise ValueError("That date is in the future")
-    seconds = round(request.minutes * 60)
-    if seconds < 1:
-        raise ValueError("Time must be at least a second")
-    distance = None if request.distance is None else round(request.distance, 2)
-    if distance == 0:
-        raise ValueError("Distance is too small; leave it blank instead")
+def _entry(item: dict) -> dict:
+    distance = item.get("distance")
     return {
-        "activity": _names(conn).get(_key(name), name),
-        "date": request.date,
-        "distance": distance,
-        "unit": None if distance is None else request.distance_unit,
-        "seconds": seconds,
+        "id": item["id"],
+        "activity_date": date.fromisoformat(item["date"]),
+        "activity": item["type"],
+        "distance": None if distance is None else float(distance["value"]),
+        "distance_unit": None if distance is None else distance["unit"],
+        "duration_seconds": item.get("seconds"),
+        "note": item.get("note"),
     }
 
 
-def add(request: ActivityRequest) -> int:
-    with core._connect() as conn:
-        return conn.execute(
-            """
-            INSERT INTO activities (activity, activity_date, distance, distance_unit, duration_seconds)
-            VALUES (%(activity)s, %(date)s, %(distance)s, %(unit)s, %(seconds)s) RETURNING id
-            """,
-            _clean(conn, request),
-        ).fetchone()["id"]
+def entries(start: date | None = None, end: date | None = None) -> list[dict]:
+    """Oldest first; activity_date is a date object. Raises Unavailable."""
+    if not OTRERA_TOKEN:
+        raise Unavailable("Activities can't be shown: Naradi has no Otrera token (OTRERA_TOKEN)")
+    params = {"limit": _PAGE}
+    if start:
+        params["from"] = start.isoformat()
+    if end:
+        params["to"] = end.isoformat()
+    found = []
+    try:
+        while True:
+            response = httpx.get(
+                f"{OTRERA_URL}/v1/activities",
+                params=params,
+                headers={"Authorization": f"Bearer {OTRERA_TOKEN}"},
+                timeout=_TIMEOUT,
+            )
+            response.raise_for_status()
+            body = response.json()
+            found += [_entry(item) for item in body["items"]]
+            if not body["next_page"]:
+                break
+            params = {**params, "page": body["next_page"]}
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        why = "refused Naradi's token" if status in (401, 403) else f"answered with error {status}"
+        raise Unavailable(f"Activities can't be shown: Otrera {why}") from exc
+    except (httpx.HTTPError, httpx.InvalidURL) as exc:
+        raise Unavailable("Activities can't be shown: Otrera couldn't be reached") from exc
+    except (ValueError, KeyError, TypeError) as exc:
+        raise Unavailable("Activities can't be shown: Otrera's answer couldn't be read") from exc
+    return found[::-1]  # Otrera lists newest first
 
 
-def update(activity_id: int, request: ActivityRequest) -> bool:
-    with core._connect() as conn:
-        # paste_id is cleared: once edited by hand, re-pasting that day must
-        # not overwrite the correction.
-        return conn.execute(
-            """
-            UPDATE activities SET activity = %(activity)s, activity_date = %(date)s, distance = %(distance)s,
-                   distance_unit = %(unit)s, duration_seconds = %(seconds)s, paste_id = NULL, source = NULL
-            WHERE id = %(id)s
-            """,
-            {**_clean(conn, request), "id": activity_id},
-        ).rowcount > 0
+def read(start: date | None = None, end: date | None = None) -> tuple[list[dict], str | None]:
+    """(entries, None), or ([], why not) for a page that can do without them."""
+    try:
+        return entries(start, end), None
+    except Unavailable as exc:
+        return [], str(exc)
 
 
-def delete(activity_id: int) -> bool:
-    with core._connect() as conn:
-        return conn.execute("DELETE FROM activities WHERE id = %s", (activity_id,)).rowcount > 0
-
-
-def entries(conn, start: date | None = None, end: date | None = None) -> list[dict]:
-    """Oldest first; activity_date is a date object."""
-    return conn.execute(
-        """
-        SELECT id, activity_date, activity, distance::float8 AS distance, distance_unit, duration_seconds
-        FROM activities
-        WHERE (%(start)s::date IS NULL OR activity_date >= %(start)s)
-          AND (%(end)s::date IS NULL OR activity_date <= %(end)s)
-        ORDER BY activity_date, id
-        """,
-        {"start": start, "end": end},
-    ).fetchall()
+def names() -> list[str]:
+    """Every activity logged, for spotting one in a chat message. Reused for a
+    few minutes, since it is asked on most chat turns."""
+    global _names
+    until, known = _names
+    if time.monotonic() < until:
+        return known
+    logged, problem = read()
+    if problem is None:
+        known = list(dict.fromkeys(r["activity"] for r in logged))
+    _names = (time.monotonic() + (_NAMES_FOR / 5 if problem else _NAMES_FOR), known)
+    return known
 
 
 @router.get("/activities")
 def get_activities(start: date | None = None, end: date | None = None):
-    with core._connect() as conn:
-        rows = entries(conn, start, end)
-        names = _names(conn)
-    suggested = [names[_key(name)] for name in SUGGESTED]
-    own = sorted((n for k, n in names.items() if k not in {_key(s) for s in SUGGESTED}), key=str.casefold)
+    logged, problem = read(start, end)
     return {
-        "types": suggested + own,
         "entries": [
             {**{k: v for k, v in row.items() if k != "activity_date"}, "date": row["activity_date"].isoformat()}
-            for row in reversed(rows)
+            for row in reversed(logged)
         ],
+        "error": problem,
     }
-
-
-@router.post("/activities")
-def post_activity(request: ActivityRequest):
-    try:
-        return {"id": add(request)}
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-
-
-@router.put("/activities/{activity_id}")
-def put_activity(activity_id: int, request: ActivityRequest):
-    try:
-        found = update(activity_id, request)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    if not found:
-        raise HTTPException(status_code=404, detail="That entry no longer exists")
-    return {"status": "ok"}
-
-
-@router.delete("/activities/{activity_id}")
-def remove_activity(activity_id: int):
-    if not delete(activity_id):
-        raise HTTPException(status_code=404, detail="That entry no longer exists")
-    return {"status": "ok"}
 
 
 def init_tables(conn) -> None:
@@ -162,10 +122,10 @@ def init_tables(conn) -> None:
         )
         """
     )
-    # Everything that isn't lifting: walks, rides, holds (app/activities.py
-    # and walk lines in a paste). Replaces the walks table above, which is
-    # no longer written; its rows are copied across once, when this table
-    # is first created, so a deleted entry never comes back.
+    # What Naradi logged before Otrera took activities over. Its entries were
+    # copied to Otrera, so it is kept as a record and no longer read or
+    # written. The walks table above was copied into it once, when it was
+    # first created.
     first_time = conn.execute("SELECT to_regclass('activities') AS found").fetchone()["found"] is None
     conn.execute(
         """
@@ -189,5 +149,5 @@ def init_tables(conn) -> None:
             FROM walks ORDER BY workout_date, position
             """
         )
-    # Where an activity came from, so a re-import only replaces its own.
+    # Where an activity came from: typed, pasted or read from a daily note.
     conn.execute("ALTER TABLE activities ADD COLUMN IF NOT EXISTS source TEXT")

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""A local MCP server that lets the Claude desktop app read lifting from
-Naradi. Standard library only, so there is nothing to install.
+"""A local MCP server that lets the Claude desktop app read lifting and
+activities from Naradi. Standard library only, so there is nothing to install.
 
-It runs on your computer, talks to Claude over stdin/stdout, and calls three
+It runs on your computer, talks to Claude over stdin/stdout, and calls four
 read-only routes on Naradi. The token comes from the macOS Keychain
 (service "naradi-connector"), never from Claude's config or the chat.
 Set NARADI_URL to Naradi's address, for example http://192.168.1.157:30080.
@@ -48,6 +48,21 @@ TOOLS = [
         "name": "personal_bests",
         "description": "The user's latest gym days and the best set for every exercise, from Naradi.",
         "inputSchema": {"type": "object", "properties": {}},
+        "annotations": READ_ONLY,
+    },
+    {
+        "name": "activity_totals",
+        "description": (
+            "The user's walks, rides and other activities from Naradi (logged in Otrera): totals for this and last "
+            "week and month, all time, and the latest one."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "activity": {"type": "string", "description": "e.g. 'walk'. Omit for every activity."},
+                "period": {"type": "string", "description": "e.g. 'last 14 days'. Omit for the usual spans."},
+            },
+        },
         "annotations": READ_ONLY,
     },
 ]
@@ -108,6 +123,9 @@ def call(name: str, arguments: dict) -> str:
         return fetch("/connector/exercise", {"name": exercise})
     if name == "personal_bests":
         return fetch("/connector/bests", {})
+    if name == "activity_totals":
+        asked = {key: str(arguments.get(key) or "").strip() for key in ("activity", "period")}
+        return fetch("/connector/activities", {key: value for key, value in asked.items() if value})
     raise Problem(f"There's no tool called {name}")
 
 

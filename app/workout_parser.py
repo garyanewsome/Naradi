@@ -85,7 +85,7 @@ def _parse_walk_amounts(values: list[str]) -> dict:
 
 
 def parse(text: str, today: date) -> dict:
-    """Returns {"days": [{"date", "lifts", "walks"}], "errors": [{"line", "message"}]}.
+    """Returns {"days": [{"date", "lifts", "skipped_walks"}], "errors": [{"line", "message"}]}.
 
     Repeated headers for one date are merged. Callers must not save anything
     when errors is non-empty."""
@@ -115,7 +115,7 @@ def parse(text: str, today: date) -> dict:
                     raise ValueError(f"'{header.group(1)}' isn't a real date")
                 if day > today + timedelta(days=1):
                     raise ValueError(f"'{day}' is in the future")
-                current = days.setdefault(day.isoformat(), {"date": day.isoformat(), "lifts": [], "walks": []})
+                current = days.setdefault(day.isoformat(), {"date": day.isoformat(), "lifts": [], "skipped_walks": 0})
                 skipping = False
                 continue
 
@@ -134,14 +134,13 @@ def parse(text: str, today: date) -> dict:
                     {"exercise": " ".join(parts[1].split()), **_parse_weight(parts[2]), "reps": _parse_reps(parts[3])}
                 )
             else:
-                if len(parts) not in (3, 4) or not all(parts[1:]):
-                    raise ValueError("walk lines look like 'walk | walking pad | 1.5 mi | 30 min' (distance or time optional)")
-                current["walks"].append({"activity": " ".join(parts[1].split()), **_parse_walk_amounts(parts[2:])})
+                # Activities are logged in Otrera; counted so the save can say so.
+                current["skipped_walks"] += 1
         except ValueError as exc:
             errors.append({"line": number, "message": str(exc)})
 
     for day in days.values():
-        if not day["lifts"] and not day["walks"] and not errors:
+        if not day["lifts"] and not day["skipped_walks"] and not errors:
             errors.append({"line": 0, "message": f"{day['date']} has no lift or walk lines"})
     if not days and not errors:
         errors.append({"line": 0, "message": "Nothing to read; start with 'WORKOUT <date>'"})

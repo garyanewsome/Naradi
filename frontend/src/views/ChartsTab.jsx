@@ -96,10 +96,17 @@ function ActivityChart({ data }) {
     data.activities.find((a) => a.activity === choice) ||
     data.activities.find((a) => a.activity === 'Work walk') ||
     data.activities[0];
+  if (data.activities_error) {
+    return (
+      <ChartCard title="Activities">
+        <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{data.activities_error}</div>
+      </ChartCard>
+    );
+  }
   if (!chosen) {
     return (
       <ChartCard title="Activities">
-        <div style={dim}>No activities in this range. Tap + to add one.</div>
+        <div style={dim}>No activities in this range. Log them in Otrera.</div>
       </ChartCard>
     );
   }
@@ -147,7 +154,7 @@ function Bests({ bests }) {
   );
 }
 
-export default function ChartsTab({ active, version }) {
+export default function ChartsTab({ active }) {
   const [weeks, setWeeks] = useState(13);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -161,7 +168,7 @@ export default function ChartsTab({ active, version }) {
     return () => {
       current = false;
     };
-  }, [active, weeks, version]);
+  }, [active, weeks]);
 
   const describe = (day) => {
     if (!day) return 'nothing logged';

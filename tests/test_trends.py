@@ -11,11 +11,12 @@ if TEST_DB_URL:
 from app.planner.trackers import habits as planner_habits  # noqa: E402
 
 from app.planner import core  # noqa: E402
+from tests.fake_otrera import FakeOtrera  # noqa: E402
 
 THURSDAY = date(2026, 11, 26)
 MONDAY = date(2026, 11, 23)
 EASTERN = ZoneInfo("America/New_York")
-TABLES = ("tasks", "todo_completions", "habits", "chores", "lift_sets", "activities")
+TABLES = ("tasks", "todo_completions", "habits", "chores", "lift_sets")
 
 
 @unittest.skipUnless(TEST_DB_URL, "PLANNER_TEST_DB_URL not set")
@@ -42,6 +43,7 @@ class TrendTests(unittest.TestCase):
         patcher = mock.patch.object(core, "_today", return_value=THURSDAY)
         patcher.start()
         self.addCleanup(patcher.stop)
+        self.otrera = FakeOtrera(self)
 
     def tearDown(self):
         with core._connect() as conn:
@@ -99,11 +101,7 @@ class TrendTests(unittest.TestCase):
                 position,
             )
         for seconds in (1200, 600):
-            self.run_sql(
-                "INSERT INTO activities (activity_date, activity, duration_seconds) VALUES (%s, 'Walk', %s)",
-                MONDAY,
-                seconds,
-            )
+            self.otrera.add(MONDAY, "Walk", seconds=seconds)
         body = self.trends()
         week = body["weeks"][-1]
         self.assertEqual(
@@ -113,6 +111,13 @@ class TrendTests(unittest.TestCase):
         [grid] = body["habits"]
         self.assertEqual(len(grid["dates"]), 3)
         self.assertEqual(body["habit_grid"]["weeks"], 52)
+
+    def test_an_unreachable_otrera_is_not_a_zero(self):
+        self.otrera.problem = "Activities can't be shown: Otrera couldn't be reached"
+        body = self.trends()
+        self.assertEqual([w["activity_minutes"] for w in body["weeks"]], [None] * 4)
+        self.assertEqual(body["activities_error"], self.otrera.problem)
+        self.assertEqual(body["weeks"][-1]["gym_days"], 0)
 
     def test_weeks_are_limited(self):
         for weeks in (0, 105):

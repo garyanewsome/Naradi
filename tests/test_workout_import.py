@@ -326,12 +326,12 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(self.upload(b"nope").status_code, 400)
         self.assertEqual(self.days(), [])
 
-    def test_sheet_replaces_pasted_lifts_and_keeps_walks(self):
+    def test_sheet_replaces_pasted_lifts(self):
         self.client.post("/workouts", json={"text": "WORKOUT 2026-01-05\nlift | Bench | 100 lb | 5\nwalk | pad | 5 min"})
         self.assertEqual(self.statuses(build())[0][1], "changed")
         self.upload(build())
         [day] = self.days()
-        self.assertEqual((len(day["sets"]), len(day["activities"])), (7, 1))
+        self.assertEqual(len(day["sets"]), 7)
 
     def test_paste_cannot_double_count_sheet_lifts(self):
         self.upload(build())

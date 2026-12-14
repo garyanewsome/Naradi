@@ -9,13 +9,14 @@ if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
 from app.planner import core  # noqa: E402
+from tests.fake_otrera import FakeOtrera  # noqa: E402
 
 from app import recap
 
 EASTERN = ZoneInfo("America/New_York")
 SUNDAY = date(2026, 11, 15)  # recap weeks run Sunday to Saturday
 TODAY = date(2026, 11, 26)
-TABLES = ("recaps", "tasks", "todo_completions", "todo_lists", "habits", "chores", "lift_sets", "activities",
+TABLES = ("recaps", "tasks", "todo_completions", "todo_lists", "habits", "chores", "lift_sets",
           "exercise_aliases")
 
 
@@ -83,6 +84,7 @@ class RecapTests(unittest.TestCase):
             patcher = mock.patch.object(target, value[0], return_value=value[1])
             patcher.start()
             self.addCleanup(patcher.stop)
+        self.otrera = FakeOtrera(self)
 
     def tearDown(self):
         self.wipe()
@@ -122,11 +124,7 @@ class RecapTests(unittest.TestCase):
         self.sql(lift, SUNDAY, 3, "Curl", 30, 10)  # first time is not a record
         chore = self.sql("INSERT INTO chores (name, every_days) VALUES ('Air filter', 5) RETURNING id")["id"]
         self.sql("INSERT INTO chore_logs (chore_id, done_date) VALUES (%s, %s)", chore, SUNDAY)
-        self.sql(
-            "INSERT INTO activities (activity_date, activity, distance, distance_unit, duration_seconds) "
-            "VALUES (%s, 'Walk', 1.5, 'mi', 1800)",
-            SUNDAY,
-        )
+        self.otrera.add(SUNDAY, "Walk", distance=1.5, seconds=1800)
 
     def test_facts(self):
         from app import recap_facts
@@ -148,6 +146,15 @@ class RecapTests(unittest.TestCase):
         for expected in ("Week of Sun Nov 15 to Sat Nov 21", "A steady week.", "1,600 lb lifted",
                          "New best, Squat: 110 lb × 5 (was 100 lb × 5)", "Stretch: 3 of 7 days"):
             self.assertIn(expected, text)
+
+    def test_an_unreachable_otrera_is_said(self):
+        from app import recap_facts
+
+        self.seed()
+        self.otrera.problem = "Activities can't be shown: Otrera couldn't be reached"
+        facts = recap_facts.week_facts(SUNDAY)
+        self.assertEqual((facts["activities"], facts["activities_error"]), ([], self.otrera.problem))
+        self.assertIn(f"- {self.otrera.problem}.", recap.render(facts, None))
 
     def test_todos_are_grouped_by_list_and_folded(self):
         facts = {

@@ -1,6 +1,6 @@
 """Brings daily notes into the Fitness log: reads them through vault-keeper,
 shows what each day would change, and saves what the user confirms. The note is
-never written to.
+never written to. Walk lines are not imported: walks are logged in Otrera.
 
 There are two ways in. The manual import offers everything the notes say. The
 automatic one runs when Daily is opened and only saves what is clear and hasn't
@@ -19,8 +19,6 @@ from app.config import DAILY_NOTES_FOLDER, VAULT_KEEPER_URL
 
 router = APIRouter()
 
-WALK = "Work walk"
-SOURCE = "daily-note"
 MAX_DAYS = 400
 AUTO_DAYS = 7
 _CALORIES = ("burned_total", "burned_active", "calories_in", "protein_g", "carbs_g", "fat_g")
@@ -49,7 +47,7 @@ def gather(notes: dict[datetime.date, str], count_old: bool = False) -> dict[dat
     days: dict[datetime.date, dict] = {}
 
     def day(on):
-        return days.setdefault(on, {"fields": {}, "weights": {}, "walks": [], "warnings": []})
+        return days.setdefault(on, {"fields": {}, "weights": {}, "warnings": []})
 
     for on in sorted(notes):
         parsed = daily_note.parse(notes[on])
@@ -66,8 +64,6 @@ def gather(notes: dict[datetime.date, str], count_old: bool = False) -> dict[dat
         for name in ("body_note", "gym_session", "gym_note"):
             if parsed[name]:
                 day(on)["fields"][name] = parsed[name][:2000]
-        if parsed["walks"]:
-            day(on)["walks"] = parsed["walks"]
         if parsed["warnings"]:
             day(on)["warnings"] += parsed["warnings"]
         so_far = parsed["calories"].get("today")
@@ -81,7 +77,7 @@ def gather(notes: dict[datetime.date, str], count_old: bool = False) -> dict[dat
         if final:
             entry = day(on - datetime.timedelta(days=1))
             entry["fields"].update(final, calories_partial=False, calories_as_of=None)
-    return {on: entry for on, entry in days.items() if entry["fields"] or entry["walks"] or entry["warnings"]}
+    return {on: entry for on, entry in days.items() if entry["fields"] or entry["warnings"]}
 
 
 def _usable(fields: dict, stored: dict | None, warnings: list[str]) -> dict:
@@ -103,43 +99,6 @@ def _usable(fields: dict, stored: dict | None, warnings: list[str]) -> dict:
     return fields
 
 
-def _same_walk(walk: dict, row: dict) -> bool:
-    miles = lambda distance, unit: None if distance is None else round(distance / (1.609344 if unit == "km" else 1), 2)
-    return (
-        abs((row["duration_seconds"] or 0) - walk["seconds"]) < 60
-        and miles(walk["distance"], walk["unit"]) == miles(row["distance"], row["distance_unit"])
-    )
-
-
-def _walk_changes(conn, on: datetime.date, walks: list[dict]) -> tuple[list[dict], int]:
-    """The walks that saving would add, and how many earlier imports it would
-    take away. Walks entered by hand are left alone and not repeated."""
-    rows = conn.execute(
-        """
-        SELECT activity, distance::float8 AS distance, distance_unit, duration_seconds, source
-        FROM activities WHERE activity_date = %s ORDER BY id
-        """,
-        (on,),
-    ).fetchall()
-    by_hand = [r for r in rows if r["source"] != SOURCE and r["activity"].casefold() == WALK.casefold()]
-    imported = [r for r in rows if r["source"] == SOURCE]
-    wanted = []
-    for walk in walks:
-        match = next((r for r in by_hand if _same_walk(walk, r)), None)
-        if match:
-            by_hand.remove(match)
-        else:
-            wanted.append(walk)
-    added, left = [], list(imported)
-    for walk in wanted:
-        match = next((r for r in left if _same_walk(walk, r)), None)
-        if match:
-            left.remove(match)
-        else:
-            added.append(walk)
-    return added, len(left)
-
-
 def _compare(conn, on: datetime.date, entry: dict) -> dict:
     row = conn.execute("SELECT * FROM daily_log WHERE log_date = %s", (on,)).fetchone()
     stored = daily_log.public(row) if row else None
@@ -159,15 +118,13 @@ def _compare(conn, on: datetime.date, entry: dict) -> dict:
                 changes[name] = [old, value]
         elif old != value:
             changes[name] = [old, value]
-    added, removed = _walk_changes(conn, on, entry["walks"]) if entry["walks"] else ([], 0)
-    if not changes and not added and not removed:
+    if not changes:
         status = "unchanged"
     else:
-        status = "changed" if stored or removed else "new"
+        status = "changed" if stored else "new"
     return {
         "date": on.isoformat(), "status": status, "fields": fields, "changes": changes,
-        "weights": entry["weights"], "walks": entry["walks"], "new_walks": len(added), "removed_walks": removed,
-        "warnings": warnings,
+        "weights": entry["weights"], "warnings": warnings,
     }
 
 
@@ -203,30 +160,6 @@ def _remember(conn, on: datetime.date, values: dict) -> None:
             """,
             (on, field, Jsonb(value)),
         )
-
-
-def _add_walks(conn, on: datetime.date, walks: list[dict]) -> int:
-    """Brings the day's imported walks in line with the note. Returns how many
-    entries changed."""
-    added, removed = _walk_changes(conn, on, walks)
-    if removed:
-        # The note's list changed: rebuild this day's imported walks.
-        conn.execute("DELETE FROM activities WHERE activity_date = %s AND source = %s", (on, SOURCE))
-        added, _ = _walk_changes(conn, on, walks)
-    for walk in added:
-        conn.execute(
-            """
-            INSERT INTO activities (activity, activity_date, distance, distance_unit, duration_seconds, source)
-            VALUES (%s, %s, %s, %s, %s, %s)
-            """,
-            (WALK, on, walk["distance"], None if walk["distance"] is None else walk["unit"] or "mi",
-             walk["seconds"], SOURCE),
-        )
-    return len(added) + removed
-
-
-def _walk_list(walks: list[dict]) -> list[list]:
-    return [[w["seconds"], w["distance"], w["unit"]] for w in walks]
 
 
 _LABELS = {
@@ -278,12 +211,6 @@ def _auto_day(conn, on: datetime.date, entry: dict) -> tuple[bool, list[str]]:
         sent = {k: v for k, v in apply.items() if v is not None or k == "calories_as_of"}
         daily_log.save(on, daily_log.DayRequest(**sent), conn=conn)
         saved = True
-    if entry["walks"]:
-        walks = _walk_list(entry["walks"])
-        # Unchanged since last time: a walk deleted in Naradi stays deleted.
-        if seen.get("walks") != walks:
-            saved = _add_walks(conn, on, entry["walks"]) > 0 or saved
-            remember["walks"] = walks
     _remember(conn, on, remember)
     return saved, review
 
@@ -307,16 +234,9 @@ def auto() -> dict:
     return {"notes": len(notes), "saved": saved, "review": review}
 
 
-class Walk(BaseModel):
-    seconds: int = Field(ge=1, le=86400)
-    distance: float | None = Field(default=None, gt=0, le=1000, allow_inf_nan=False)
-    unit: str | None = Field(default=None, pattern="^(mi|km)$")
-
-
 class ImportDay(BaseModel):
     date: datetime.date
     fields: daily_log.DayRequest
-    walks: list[Walk] = Field(default_factory=list, max_length=50)
     # What the note said, before any edits in the preview.
     note: daily_log.DayRequest | None = None
 
@@ -336,10 +256,6 @@ def save(request: ImportRequest) -> int:
             if item.note:
                 said = item.note.model_dump(exclude_unset=True)
                 _remember(conn, item.date, {k: _normal(k, v) for k, v in said.items() if k != "calories_as_of"})
-            if item.walks:
-                walks = [w.model_dump() for w in item.walks]
-                _add_walks(conn, item.date, walks)
-                _remember(conn, item.date, {"walks": _walk_list(walks)})
     return len(request.days)
 
 

@@ -86,7 +86,6 @@ class ParserTests(unittest.TestCase):
         self.assertEqual((found["pf"]["weight"], found["pf"]["candidates"]), (225, [225]))
         self.assertEqual((found["body_note"], found["gym_session"]), ("a little stiff", "Upper A"))
         self.assertEqual(found["gym_note"].strip(), "bench was everything I had")
-        self.assertEqual([(w["seconds"], w["distance"]) for w in found["walks"]], [(1848, 1.23), (2572, 1.67)])
         self.assertEqual(
             found["calories"]["yesterday"],
             {"burned_total": 3207, "burned_active": 818, "calories_in": 2769, "carbs_g": 196, "fat_g": 86, "protein_g": 173},
@@ -98,8 +97,8 @@ class ParserTests(unittest.TestCase):
         for text in (BLANK, "## Notes\n- Home: 200\n"):
             found = daily_note.parse(text)
             self.assertEqual(
-                (found["home"], found["pf"], found["calories"], found["walks"], found["gym_session"], found["gym_note"]),
-                (None, None, {}, [], None, None),
+                (found["home"], found["pf"], found["calories"], found["gym_session"], found["gym_note"]),
+                (None, None, {}, None, None),
             )
 
     def test_older_layout_counts_as_today(self):
@@ -109,7 +108,7 @@ class ParserTests(unittest.TestCase):
         )
         self.assertEqual(found["calories"], {"today": {"burned_total": 2806, "calories_in": 1885}})
         self.assertEqual(found["as_of"], "19:53")
-        self.assertIn("minutes a mile", found["warnings"][0])
+        self.assertEqual(found["warnings"], [])
 
     def test_weights(self):
         for text, expected in (
@@ -127,20 +126,10 @@ class ParserTests(unittest.TestCase):
                 self.assertEqual((found["weight"], found["candidates"], found["unsure"]), expected)
         self.assertIsNone(daily_note.weight("n/a"))
 
-    def test_walks(self):
-        for text, expected in (
-            ("30.20 1.21mi", (1820, 1.21, "mi")),
-            ("30 min, 1.5 mi", (1800, 1.5, "mi")),
-            ("56 | 1.32mi", (3360, 1.32, "mi")),
-            ("1:02:10 4 km", (3730, 4, "km")),
-            ("38:00 1.51mi (watch died 8 min in)", (2280, 1.51, "mi")),
-            ("25:00", (1500, None, None)),
-        ):
-            with self.subTest(text=text):
-                found = daily_note.walk(text)
-                self.assertEqual((found["seconds"], found["distance"], found["unit"]), expected)
-        for text in ("2 part walk", "didn't get a chance for a 3rd walk", "1.2mi"):
-            self.assertIsNone(daily_note.walk(text), text)
+    def test_walk_lines_are_left_alone(self):
+        found = daily_note.parse("## AI Fitness Dump\n### Body Update\n- stiff\n- walk: 30:00 1.2mi\n- walk 2: later\n")
+        self.assertEqual((found["body_note"], found["warnings"]), ("stiff", []))
+        self.assertNotIn("walks", found)
 
 
 @unittest.skipUnless(TEST_DB_URL, "PLANNER_TEST_DB_URL not set")
@@ -150,12 +139,12 @@ class ImportTests(unittest.TestCase):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from app import activities, daily_log
+        from app import daily_log
         from app.planner import core
 
         assert core.PLANNER_DB_URL == TEST_DB_URL
         core.init_planner_db()
-        cls.activities, cls.daily_log = activities, daily_log
+        cls.daily_log = daily_log
         app = FastAPI()
         app.include_router(daily_log.router)
         app.include_router(daily_import.router)
@@ -188,16 +177,16 @@ class ImportTests(unittest.TestCase):
             return self.client.get(f"/daily-import?days={days}").json()["days"]
 
     def save(self, days):
-        body = {"days": [{k: d[k] for k in ("date", "fields", "walks")} for d in days]}
+        body = {"days": [{k: d[k] for k in ("date", "fields")} for d in days]}
         response = self.client.post("/daily-import", json=body)
         self.assertEqual(response.status_code, 200, response.text)
 
     def stored(self):
         return {d["date"]: d for d in self.client.get("/daily").json()["days"]}
 
-    def walks(self):
+    def activities_saved(self):
         with core._connect() as conn:
-            return [(r["duration_seconds"], r["source"]) for r in conn.execute("SELECT * FROM activities ORDER BY id")]
+            return conn.execute("SELECT count(*) AS n FROM activities").fetchone()["n"]
 
     def test_import_then_nothing_new(self):
         notes = {TODAY: NOTE}
@@ -208,10 +197,9 @@ class ImportTests(unittest.TestCase):
         today, yesterday = self.stored()["2026-11-27"], self.stored()["2026-11-26"]
         self.assertEqual((today["weight"], today["weight_pf"], today["calories_partial"], today["calories_as_of"]), (224, 225, True, "19:19"))
         self.assertEqual((yesterday["calories_in"], yesterday["calories_partial"], yesterday["balance"]), (2769, False, -438))
-        self.assertEqual(self.walks(), [(1848, "daily-note"), (2572, "daily-note")])
+        self.assertEqual(self.activities_saved(), 0)
         self.assertEqual([d["status"] for d in self.preview(notes)], ["unchanged", "unchanged"])
         self.save(self.preview(notes))
-        self.assertEqual(len(self.walks()), 2)
 
     def test_unfinished_days_stay_out_of_averages(self):
         self.save(self.preview({TODAY: NOTE}))
@@ -248,23 +236,13 @@ class ImportTests(unittest.TestCase):
 
     def test_blank_notes_never_erase_and_hand_entries_survive(self):
         self.client.put("/daily/2026-11-27", json={"weight": 221, "calories_in": 2000, "body_note": "mine"})
-        self.activities.add(self.activities.ActivityRequest(activity="Work walk", date=TODAY, minutes=30.8, distance=1.23))
         days = self.preview({TODAY: NOTE.replace("224-5 at 11:42", "")})
         [today] = [d for d in days if d["date"] == "2026-11-27"]
-        self.assertEqual((today["status"], today["new_walks"]), ("changed", 1))
+        self.assertEqual(today["status"], "changed")
         self.assertNotIn("calories_in", today["fields"])  # the stored day is final
         self.save([today])
         got = self.stored()["2026-11-27"]
         self.assertEqual((got["weight"], got["calories_in"], got["weight_pf"]), (221, 2000, 225))
-        self.assertEqual(self.walks(), [(1848, None), (2572, "daily-note")])
-
-    def test_editing_a_walk_replaces_only_imported_ones(self):
-        self.save(self.preview({TODAY: note(walks="- walk: 30:00 1.2mi\n- walk: 20:00 0.8mi")}))
-        self.activities.add(self.activities.ActivityRequest(activity="Bike", date=TODAY, minutes=10))
-        [day] = self.preview({TODAY: note(walks="- walk: 30:00 1.2mi\n- walk: 25:00 1.0mi")})
-        self.assertEqual((day["new_walks"], day["removed_walks"]), (1, 1))
-        self.save([day])
-        self.assertEqual(sorted(self.walks(), key=str), sorted([(600, None), (1800, "daily-note"), (1500, "daily-note")], key=str))
 
     def test_a_typo_in_a_note_does_not_block_the_import(self):
         bad = note(home="200", calories="- Yesterday's Totals:\n\t- Burn:\n\t\t- Total: 100\n\t\t- Active: 900\n\t- In: 99999")
@@ -277,8 +255,8 @@ class ImportTests(unittest.TestCase):
 
     def test_one_bad_day_saves_nothing(self):
         days = [
-            {"date": "2026-11-26", "fields": {"weight": 200}, "walks": []},
-            {"date": "2026-11-27", "fields": {"burned_total": 100, "burned_active": 200}, "walks": []},
+            {"date": "2026-11-26", "fields": {"weight": 200}},
+            {"date": "2026-11-27", "fields": {"burned_total": 100, "burned_active": 200}},
         ]
         self.assertEqual(self.client.post("/daily-import", json={"days": days}).status_code, 400)
         self.assertEqual(self.stored(), {})
@@ -308,7 +286,7 @@ class ImportTests(unittest.TestCase):
         got = self.stored()["2026-11-27"]
         self.assertEqual((got["weight"], got["calories_in"], got["calories_partial"]), (226.4, 900, True))
         self.assertEqual(self.auto(notes)["saved"], [])
-        self.assertEqual(len(self.walks()), 1)
+        self.assertEqual(self.activities_saved(), 0)
 
     def test_auto_leaves_vague_weights_to_pick(self):
         notes = {TODAY: note(home="224-5 at 11:42")}
@@ -334,18 +312,16 @@ class ImportTests(unittest.TestCase):
         self.assertIn("Kept your body update", changed["review"][0]["text"])
         self.assertEqual(self.stored()["2026-11-27"]["body_note"], "my words")
 
-    def test_auto_does_not_restore_what_you_cleared_or_deleted(self):
-        notes = {TODAY: note(home="226.4", walks="- walk: 30:00 1.2mi")}
+    def test_auto_does_not_restore_what_you_cleared(self):
+        notes = {TODAY: note(home="226.4")}
         self.auto(notes)
         self.put(weight=None)
-        with core._connect() as conn:
-            conn.execute("DELETE FROM activities")
         self.assertEqual(self.auto(notes)["saved"], [])
         self.assertIsNone(self.stored()["2026-11-27"]["weight"])
-        self.assertEqual(self.walks(), [])
-        more = {TODAY: note(home="226.4", walks="- walk: 30:00 1.2mi\n- walk: 10:00 0.4mi")}
-        self.auto(more)  # a new walk in the note brings the list up to date
-        self.assertEqual(len(self.walks()), 2)
+
+    def test_auto_ignores_a_day_with_only_walks(self):
+        result = self.auto({TODAY: note(walks="- walk: 30:00 1.2mi")})
+        self.assertEqual((result["saved"], result["review"], self.stored()), ([], [], {}))
 
     def test_auto_finishes_yesterday_even_if_typed_by_hand(self):
         yesterday = TODAY - timedelta(days=1)
@@ -364,7 +340,7 @@ class ImportTests(unittest.TestCase):
         [day] = self.preview(notes)
         said = dict(day["fields"])
         day["fields"]["weight"] = 227
-        body = {"days": [{"date": day["date"], "fields": day["fields"], "walks": [], "note": said}]}
+        body = {"days": [{"date": day["date"], "fields": day["fields"], "note": said}]}
         self.assertEqual(self.client.post("/daily-import", json=body).status_code, 200)
         result = self.auto(notes)
         self.assertEqual((result["saved"], result["review"], self.stored()["2026-11-27"]["weight"]), ([], [], 227))

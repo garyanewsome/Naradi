@@ -8,6 +8,7 @@ if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
 from app.planner import core  # noqa: E402
+from tests.fake_otrera import FakeOtrera  # noqa: E402
 
 from app import workout_chat
 
@@ -53,7 +54,7 @@ class ReportTests(unittest.TestCase):
         for text in ("I walked 2 miles today", "i just benched 225", "I went to the gym"):
             with self.subTest(text=text):
                 self.assertIsNotNone(workout_chat.report_note(text))
-        self.assertIn("+ button", workout_chat.report_note("I walked 2 miles"))
+        self.assertIn("Otrera", workout_chat.report_note("I walked 2 miles"))
         self.assertIn("spreadsheet", workout_chat.report_note("I just benched 225"))
         for text in ("how far have I walked this week?", "when did I last bench", "I dusted the fans"):
             with self.subTest(text=text):
@@ -74,13 +75,14 @@ class WorkoutChatTests(unittest.TestCase):
         patcher = mock.patch.object(core, "_today", return_value=TODAY)
         patcher.start()
         self.addCleanup(patcher.stop)
+        self.otrera = FakeOtrera(self)
 
     def tearDown(self):
         self.wipe()
 
     def wipe(self):
         with core._connect() as conn:
-            for table in ("lift_sets", "activities", "exercise_aliases"):
+            for table in ("lift_sets", "exercise_aliases"):
                 conn.execute(f"DELETE FROM {table}")
 
     def seed(self):
@@ -91,12 +93,8 @@ class WorkoutChatTests(unittest.TestCase):
                     "VALUES (%s, %s, %s, %s, %s, %s)",
                     (on, position, name, weight, unit, reps),
                 )
-            for on, name, distance, unit, seconds in WALKS:
-                conn.execute(
-                    "INSERT INTO activities (activity_date, activity, distance, distance_unit, duration_seconds) "
-                    "VALUES (%s, %s, %s, %s, %s)",
-                    (on, name, distance, unit, seconds),
-                )
+        for on, name, distance, unit, seconds in WALKS:
+            self.otrera.add(on, name, distance=distance, unit=unit, seconds=seconds)
 
     def test_nothing_logged(self):
         self.assertIn("No lifting", workout_chat.lifts("bench"))
@@ -145,6 +143,15 @@ class WorkoutChatTests(unittest.TestCase):
         self.assertIn("Last month (Oct 1 to Oct 31): 1 entry on 1 day(s), 20 min, 1 miles.", one)
         self.assertNotIn("This week", one)
         self.assertIn("No logged activity", workout_chat.activity_totals("swim"))
+
+    def test_an_unreachable_otrera_gives_no_numbers(self):
+        self.seed()
+        self.otrera.problem = "Activities can't be shown: Otrera couldn't be reached"
+        reply = workout_chat.activity_totals("walks")
+        self.assertIn("couldn't be reached. Don't guess", reply)
+        self.assertNotIn("miles", reply)
+        self.assertTrue(workout_chat.mentions("flat bench"))
+        self.assertFalse(workout_chat.mentions("how long was my deep squat sit"))
 
     def test_tools_are_offered_when_relevant(self):
         from app import tools

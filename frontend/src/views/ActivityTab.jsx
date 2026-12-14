@@ -1,129 +1,23 @@
 import { useEffect, useState } from 'react';
-import { deleteActivity, listActivities, saveActivity } from '../api/index.js';
-import { parseISODate, todayISO } from '../lib/dates.js';
+import { listActivities } from '../api/index.js';
+import { parseISODate } from '../lib/dates.js';
 import { groupBy, minutesText, paceText, totalsText, weekStart } from '../lib/activities.js';
 import { card, dim, longDate, number, outline, solid } from './workoutStyles.js';
 
-const NEW = '__new__';
-const field = { background: 'var(--panel-2)', border: '1px solid var(--border-strong)', color: 'var(--text)', borderRadius: 8, padding: '8px 10px', fontSize: 14, width: '100%', minWidth: 0 };
-const label = { ...dim, display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 };
 const shortDate = (iso) => parseISODate(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
-const blank = (activity) => ({ activity, custom: '', date: todayISO(), distance: '', unit: 'mi', minutes: '' });
-
-// Adds a new entry, or edits `entry`. onSaved gets the activity name.
-export function ActivityForm({ types, entry, onSaved, onCancel }) {
-  const [form, setForm] = useState(() =>
-    entry
-      ? { activity: entry.activity, custom: '', date: entry.date, distance: entry.distance ?? '', unit: entry.distance_unit || 'mi', minutes: entry.duration_seconds ? entry.duration_seconds / 60 : '' }
-      : blank(types[0])
-  );
-  // The default date moves with the calendar unless one was picked.
-  const [dated, setDated] = useState(!!entry);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const set = (key) => (event) => {
-    const { value } = event.target;
-    setForm((current) => ({ ...current, [key]: value }));
-  };
-
-  async function submit(event) {
-    event.preventDefault();
-    const activity = (form.activity === NEW ? form.custom : form.activity).trim();
-    if (!activity) return setError('Name the activity');
-    setBusy(true);
-    setError('');
-    try {
-      await saveActivity(
-        {
-          activity,
-          date: dated ? form.date : todayISO(),
-          minutes: Number(form.minutes),
-          distance: form.distance === '' ? null : Number(form.distance),
-          distance_unit: form.unit,
-        },
-        entry?.id
-      );
-      await onSaved(activity);
-    } catch (err) {
-      setError(err.message);
-    }
-    setBusy(false);
-  }
-
+function Entry({ entry, showDate }) {
   return (
-    <form onSubmit={submit} style={{ ...card, display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div style={{ fontSize: 14, fontWeight: 600 }}>{entry ? 'Edit activity' : 'Add activity'}</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
-        <label style={label}>
-          Activity
-          <select value={form.activity} onChange={set('activity')} style={field}>
-            {types.map((type) => <option key={type} value={type}>{type}</option>)}
-            <option value={NEW}>+ New activity…</option>
-          </select>
-        </label>
-        {form.activity === NEW && (
-          <label style={label}>
-            Name
-            <input value={form.custom} onChange={set('custom')} maxLength={80} placeholder="Deep Squat Sit" autoFocus required style={field} />
-          </label>
-        )}
-        <label style={label}>
-          Date
-          <input type="date" value={dated ? form.date : todayISO()} onChange={(e) => { setDated(true); set('date')(e); }} required style={field} />
-        </label>
-        <label style={label}>
-          Distance (optional)
-          <span style={{ display: 'flex', gap: 6 }}>
-            <input type="number" inputMode="decimal" min="0.01" max="1000" step="any" autoFocus={!entry} value={form.distance} onChange={set('distance')} style={field} />
-            <select value={form.unit} onChange={set('unit')} aria-label="Distance unit" style={{ ...field, width: 70, flexShrink: 0 }}>
-              <option value="mi">mi</option>
-              <option value="km">km</option>
-            </select>
-          </span>
-        </label>
-        <label style={label}>
-          Time (minutes)
-          <input type="number" inputMode="decimal" min="0.02" max="1440" step="any" value={form.minutes} onChange={set('minutes')} required style={field} />
-        </label>
+    <div style={{ padding: '7px 0', borderTop: '1px solid var(--border)', overflowWrap: 'anywhere' }}>
+      <div style={{ fontSize: 13 }}>
+        {[showDate && shortDate(entry.date), entry.activity].filter(Boolean).join(' · ')}
       </div>
-      {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b', whiteSpace: 'pre-line' }}>{error}</div>}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <button type="submit" disabled={busy} style={solid}>{busy ? 'Saving…' : entry ? 'Save changes' : 'Add'}</button>
-        <button type="button" onClick={onCancel} style={outline}>Cancel</button>
+      <div style={dim}>
+        {[entry.distance !== null && `${number(entry.distance)} ${entry.distance_unit}`, entry.duration_seconds && minutesText(entry.duration_seconds), paceText(entry)]
+          .filter(Boolean)
+          .join(' · ')}
       </div>
-    </form>
-  );
-}
-
-function Entry({ entry, showDate, onEdit, onDelete }) {
-  const [confirming, setConfirming] = useState(false);
-  const small = { ...outline, padding: '3px 9px', fontSize: 11, fontWeight: 400 };
-  return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: '7px 0', borderTop: '1px solid var(--border)' }}>
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 13 }}>
-          {[showDate && shortDate(entry.date), entry.activity].filter(Boolean).join(' · ')}
-        </div>
-        <div style={dim}>
-          {[entry.distance !== null && `${number(entry.distance)} ${entry.distance_unit}`, entry.duration_seconds && minutesText(entry.duration_seconds), paceText(entry)]
-            .filter(Boolean)
-            .join(' · ')}
-        </div>
-      </div>
-      <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-        {confirming ? (
-          <>
-            <button type="button" onClick={() => onDelete(entry)} style={{ ...small, borderColor: '#ff6b6b', color: '#ff6b6b' }}>Confirm delete</button>
-            <button type="button" onClick={() => setConfirming(false)} style={small}>Keep</button>
-          </>
-        ) : (
-          <>
-            <button type="button" onClick={() => onEdit(entry)} style={small}>Edit</button>
-            <button type="button" onClick={() => setConfirming(true)} style={small}>Delete</button>
-          </>
-        )}
-      </div>
+      {entry.note && <div style={dim}>{entry.note}</div>}
     </div>
   );
 }
@@ -153,53 +47,30 @@ const VIEWS = [
   ['type', 'By activity'],
 ];
 
-export default function ActivityTab({ active, version, onChange }) {
+// Read-only: activities are logged in Otrera, the workout app.
+export default function ActivityTab({ active }) {
   const [data, setData] = useState(null);
   const [view, setView] = useState('day');
-  const [editing, setEditing] = useState(null);
   const [error, setError] = useState('');
 
-  async function refresh() {
-    try {
-      const next = await listActivities();
-      setData(next);
-      setError('');
-      return next.types;
-    } catch {
-      setError('Couldn’t load activities.');
-      return null;
-    }
-  }
-
   useEffect(() => {
-    if (active) refresh();
-  }, [active, version]);
-
-  async function changed() {
-    await refresh();
-    onChange();
-  }
-
-  async function remove(entry) {
-    try {
-      await deleteActivity(entry.id);
-      if (editing?.id === entry.id) setEditing(null);
-    } catch (err) {
-      setError(err.message);
-    }
-    changed();
-  }
+    if (!active) return undefined;
+    let current = true;
+    listActivities()
+      .then((next) => {
+        if (!current) return;
+        setData(next);
+        setError(next.error || '');
+      })
+      .catch(() => current && setError('Couldn’t load activities.'));
+    return () => {
+      current = false;
+    };
+  }, [active]);
 
   if (data === null) return <div style={dim}>{error || 'Loading…'}</div>;
 
-  const list = (entries, showDate) =>
-    entries.map((entry) =>
-      editing?.id === entry.id ? (
-        <ActivityForm key={entry.id} types={data.types} entry={entry} onCancel={() => setEditing(null)} onSaved={async () => { setEditing(null); await changed(); }} />
-      ) : (
-        <Entry key={entry.id} entry={entry} showDate={showDate} onEdit={setEditing} onDelete={remove} />
-      )
-    );
+  const list = (entries, showDate) => entries.map((entry) => <Entry key={entry.id} entry={entry} showDate={showDate} />);
   const days = (entries) =>
     groupBy(entries, (e) => e.date).map(([date, items]) => (
       <Group key={date} title={longDate(date)} entries={items}>{list(items)}</Group>
@@ -207,7 +78,8 @@ export default function ActivityTab({ active, version, onChange }) {
 
   return (
     <>
-      {data.entries.length === 0 && <div style={dim}>No activities yet. Tap + to add one.</div>}
+      <div style={dim}>Log and edit activities in Otrera.</div>
+      {data.entries.length === 0 && !error && <div style={dim}>No activities yet.</div>}
       {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>}
       {data.entries.length > 0 && (
         <div style={{ display: 'flex', gap: 6 }}>

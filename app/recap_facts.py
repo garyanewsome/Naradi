@@ -3,7 +3,7 @@ worked out here, in code."""
 
 from datetime import date, timedelta
 
-from app import chores, daily_log, workout_charts, workout_import
+from app import activities, chores, daily_log, workout_charts, workout_import
 from app.planner import core
 from app.config import APP_TIMEZONE
 
@@ -107,11 +107,6 @@ def week_facts(week_start: date) -> dict:
                FROM lift_sets WHERE workout_date BETWEEN %(p)s AND %(a)s::date - 1""",
             a=week_start, p=previous, kg=workout_import.LB_PER_KG,
         )[0]["volume"]
-        logged = rows(
-            """SELECT activity, distance::float8 AS distance, distance_unit, duration_seconds FROM activities
-               WHERE activity_date BETWEEN %(a)s AND %(b)s ORDER BY activity_date, id""",
-            a=week_start, b=end,
-        )
         chores_done = rows(
             """SELECT c.name, l.done_date AS date FROM chore_logs l JOIN chores c ON c.id = l.chore_id
                WHERE l.done_date BETWEEN %(a)s AND %(b)s ORDER BY l.done_date, lower(c.name)""",
@@ -137,6 +132,7 @@ def week_facts(week_start: date) -> dict:
         )
         bests = _new_bests(conn, week_start, end)
         logged_days = daily_log.between(conn, previous, end)
+    logged, activities_error = activities.read(week_start, end)
 
     for group in (gym, chores_done, overdue_todos, overdue_tasks, upcoming):
         for row in group:
@@ -155,6 +151,7 @@ def week_facts(week_start: date) -> dict:
         "previous_gym_days": previous_gym_days,
         "new_bests": bests,
         "activities": _activities(logged),
+        "activities_error": activities_error,
         "chores_done": chores_done,
         "daily": {
             "week": daily_log.week_summary(logged_days, week_start),

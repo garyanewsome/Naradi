@@ -1,5 +1,5 @@
 """Read-only routes for the Claude desktop connector (connector/). They answer
-with text about logged lifting and accept only a bearer token, which opens
+with text about logged lifting and activities and accept only a bearer token, which opens
 these routes and nothing else. With no token configured they don't exist."""
 
 import hmac
@@ -86,6 +86,11 @@ def get_session(on: date | None = None):
 @router.get("/connector/exercise")
 def get_exercise(name: str = Query(min_length=1, max_length=100)):
     return {"text": workout_chat.lifts(name)}
+
+
+@router.get("/connector/activities")
+def get_activities(activity: str | None = Query(None, max_length=80), period: str | None = Query(None, max_length=60)):
+    return {"text": workout_chat.activity_totals(activity, period)}
 
 
 @router.get("/connector/bests")

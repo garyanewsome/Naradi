@@ -1,8 +1,9 @@
 # Claude desktop connector
 
 Lets a chat in the Claude desktop app on your Mac look up your lifting from
-Naradi: a day's sets, an exercise's history and your personal bests. It can't
-change anything. It doesn't work in claude.ai in a browser or on a phone.
+Naradi: a day's sets, an exercise's history and your personal bests, and your
+walk and activity totals (read from Otrera, see [otrera.md](otrera.md)). It
+can't change anything. It doesn't work in claude.ai in a browser or on a phone.
 
 Whatever it returns becomes part of that Claude conversation.
 

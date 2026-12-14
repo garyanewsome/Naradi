@@ -169,6 +169,8 @@ def body(facts: dict) -> str:
         + (f", {a['miles']:g} mi" if a["miles"] else "")
         for a in facts["activities"]
     ]
+    if facts.get("activities_error"):
+        training.append(f"- {facts['activities_error']}.")
     section("Training and activity", training)
 
     section("Body and food", _daily_lines(facts.get("daily")))
