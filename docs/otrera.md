@@ -31,7 +31,16 @@ chat and the Claude connector. It can't add or change them.
    Otrera is skipped only if date, name, time and distance all match, so check
    the list for walks that are there under a slightly different time.
 
-4. Deploy Naradi.
+4. Deploy Naradi, then apply the manifest (from the Naradi folder). `deploy.sh`
+   only replaces the image, so without this Naradi never gets the token:
+
+   ```bash
+   ./deploy.sh
+   ```
+
+   ```bash
+   kubectl apply -f k8s/naradi-api.yaml
+   ```
 
 ## Configuration
 
