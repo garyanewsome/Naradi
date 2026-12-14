@@ -4,7 +4,7 @@ import useIsMobile from '../hooks/useIsMobile.js';
 import { getTrends } from '../api/index.js';
 import { Bars, DayGrid, shortDate } from '../components/Charts.jsx';
 import { addDays } from '../lib/dates.js';
-import { dim, number, outline, solid } from './workoutStyles.js';
+import { card, dim, number, outline, solid } from './workoutStyles.js';
 
 const RANGES = [
   [4, '4 weeks'],
@@ -79,6 +79,9 @@ export default function TrendsView({ onOpenDrawer, active }) {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: 12 }}>
                 {SERIES.map((series) => (
                   <div key={`${series.key}-${data.range}`} style={{ '--accent': series.color, minWidth: 0 }}>
+                    {series.key === 'activity_minutes' && data.activities_error ? (
+                      <div role="alert" style={{ ...card, fontSize: 13, color: '#ff6b6b' }}>{data.activities_error}</div>
+                    ) : (
                     <Bars
                       title={series.title}
                       valueHeading="Total"
@@ -89,6 +92,7 @@ export default function TrendsView({ onOpenDrawer, active }) {
                         detail: count(week[series.key], series.one, series.many),
                       }))}
                     />
+                    )}
                   </div>
                 ))}
               </div>

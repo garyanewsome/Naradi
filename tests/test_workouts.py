@@ -9,6 +9,7 @@ if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
 from app.planner import core  # noqa: E402
+from tests.fake_otrera import FakeOtrera  # noqa: E402
 
 TODAY = date(2026, 11, 26)
 
@@ -34,9 +35,7 @@ class ParserTests(unittest.TestCase):
         self.assertIsNone(day["lifts"][1]["weight"])
         self.assertEqual((day["lifts"][2]["bodyweight"], day["lifts"][2]["weight"]), (True, 25.0))
         self.assertEqual(day["lifts"][3]["unit"], "kg")
-        self.assertEqual(day["walks"][0]["duration_seconds"], 1800)
-        self.assertEqual(day["walks"][1]["duration_seconds"], 3900)
-        self.assertIsNone(day["walks"][1]["distance"])
+        self.assertEqual(day["skipped_walks"], 2)
 
     def test_several_days_sorted_and_merged(self):
         result = parse(
@@ -44,7 +43,7 @@ class ParserTests(unittest.TestCase):
             "WORKOUT 2026-11-25\nwalk | pad | 20 min"
         )
         self.assertEqual([d["date"] for d in result["days"]], ["2026-11-24", "2026-11-25"])
-        self.assertEqual(len(result["days"][1]["walks"]), 2)
+        self.assertEqual(result["days"][1]["skipped_walks"], 2)
 
     def test_bad_lines_are_reported_with_line_numbers(self):
         for line in (
@@ -56,10 +55,6 @@ class ParserTests(unittest.TestCase):
             "lift |  | 135 lb | 8",
             "lift | Bench | 9999 lb | 8",
             "lift | Bench | nan lb | 8",
-            "walk | pad | far",
-            "walk | pad | 0 min",
-            "walk | pad | 1 mi | 2 mi",
-            "walk | pad",
             "swim | pool | 30 min",
             "Bench 135x8",
         ):
@@ -73,7 +68,7 @@ class ParserTests(unittest.TestCase):
                 result = parse(f"WORKOUT 2026-11-20\nwalk | pad | 5 min\n{header}\nwalk | pad | 5 min")
                 self.assertEqual([e["line"] for e in result["errors"]], [3])
                 # Lines under a bad header must not drift into the day above.
-                self.assertEqual(len(result["days"][0]["walks"]), 1)
+                self.assertEqual(result["days"][0]["skipped_walks"], 1)
 
     def test_empty_and_headerless(self):
         for text in ("", "```\n```", "WORKOUT 2026-11-26", "walk | pad | 5 min"):
@@ -101,8 +96,10 @@ class StorageTests(unittest.TestCase):
 
     def setUp(self):
         self.wipe()
+        FakeOtrera(self)
 
-    tearDown = setUp
+    def tearDown(self):
+        self.wipe()
 
     def wipe(self):
         with core._connect() as conn:
@@ -118,25 +115,25 @@ class StorageTests(unittest.TestCase):
 
     def test_preview_saves_nothing(self):
         response = self.client.post("/workouts/preview", json={"text": self.PASTE})
-        self.assertEqual(response.json()["days"][0]["replaces"], {"lift_sets": 0, "walks": 0})
+        self.assertEqual(response.json()["days"][0]["replaces"], {"lift_sets": 0})
+        self.assertIn("1 walk line was not saved", response.json()["notice"])
         self.assertEqual(self.client.get("/workouts").json()["days"], [])
 
     def test_save_twice_does_not_duplicate(self):
         self.assertEqual(self.save(self.PASTE).status_code, 200)
         self.assertEqual(self.save(self.PASTE).status_code, 200)
         day = self.day()
-        self.assertEqual((len(day["sets"]), len(day["activities"])), (3, 1))
+        self.assertEqual(len(day["sets"]), 3)
         self.assertEqual(day["sets"][0]["weight"], 185.0)
 
-    def test_replacing_one_kind_keeps_the_other(self):
+    def test_walk_lines_are_skipped_and_say_so(self):
         self.save(self.PASTE)
-        text = "WORKOUT 2020-01-02\nwalk | pad | 2 mi"
-        preview = self.client.post("/workouts/preview", json={"text": text}).json()
-        self.assertEqual(preview["days"][0]["replaces"], {"lift_sets": 0, "walks": 1})
-        self.save(text)
-        day = self.day()
-        self.assertEqual(len(day["sets"]), 3)
-        self.assertEqual([w["distance"] for w in day["activities"]], [2.0])
+        response = self.save("WORKOUT 2020-01-02\nwalk | pad | 2 mi\nwalk | pad | far")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["notice"], "2 walk lines were not saved: walks are logged in Otrera.")
+        self.assertEqual(len(self.day()["sets"]), 3)
+        with core._connect() as conn:
+            self.assertEqual(conn.execute("SELECT count(*) AS n FROM activities").fetchone()["n"], 0)
 
     def test_any_error_saves_nothing(self):
         self.save(self.PASTE)
@@ -146,7 +143,7 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(len(self.day()["sets"]), 3)
 
     def test_date_range_and_order(self):
-        self.save("WORKOUT 2020-01-01\nwalk | pad | 5 min\nWORKOUT 2020-01-03\nwalk | pad | 5 min")
+        self.save("WORKOUT 2020-01-01\nlift | Squat | 100 lb | 5\nWORKOUT 2020-01-03\nlift | Squat | 100 lb | 5")
         dates = lambda query: [d["date"] for d in self.client.get(f"/workouts{query}").json()["days"]]
         self.assertEqual(dates(""), ["2020-01-03", "2020-01-01"])
         self.assertEqual(dates("?start=2020-01-02"), ["2020-01-03"])

@@ -7,6 +7,7 @@ if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
 from app.planner import core  # noqa: E402
+from tests.fake_otrera import FakeOtrera  # noqa: E402
 
 
 @unittest.skipUnless(TEST_DB_URL, "PLANNER_TEST_DB_URL not set")
@@ -32,16 +33,16 @@ class ChartTests(unittest.TestCase):
                 conn.execute(f"DELETE FROM {table}")
         today = core._today()
         self.monday = today - timedelta(days=today.weekday())
+        self.otrera = FakeOtrera(self)
 
-    tearDown = setUp
+    def tearDown(self):
+        with core._connect() as conn:
+            for table in ("lift_sets", "workout_pastes", "workouts", "exercise_aliases"):
+                conn.execute(f"DELETE FROM {table}")
 
     def lift(self, day, line):
         response = self.client.post("/workouts", json={"text": f"WORKOUT {day}\n{line}"})
         self.assertEqual(response.status_code, 200, response.text)
-
-    def activity(self, day, **changes):
-        body = {"activity": "Work walk", "date": str(day), "minutes": 20, "distance": 1, **changes}
-        self.assertEqual(self.client.post("/activities", json=body).status_code, 200)
 
     def charts(self, weeks=4):
         return self.client.get(f"/workouts/charts?weeks={weeks}").json()
@@ -68,14 +69,21 @@ class ChartTests(unittest.TestCase):
         self.assertEqual((squat["weight"], squat["date"]), (500, str(too_old)))
 
     def test_activities_per_week(self):
-        self.activity(self.monday)
-        self.activity(self.monday, distance=1.609344, distance_unit="km")
-        self.activity(self.monday, activity="Deep Squat Sit", minutes=5, distance=None)
+        self.otrera.add(self.monday, distance=1)
+        self.otrera.add(self.monday, distance=1.609344, unit="km")
+        self.otrera.add(self.monday, "Deep Squat Sit", seconds=300)
         body = self.charts()
         self.assertEqual([a["activity"] for a in body["activities"]], ["Deep Squat Sit", "Work walk"])
         walk = body["activities"][1]["weeks"][-1]
         self.assertEqual((walk["count"], walk["seconds"], walk["miles"]), (2, 2400, 2.0))
         self.assertEqual((body["days"][0]["activities"], body["days"][0]["sets"]), (3, 0))
+
+    def test_an_unreachable_otrera_leaves_the_lifting(self):
+        self.lift(self.monday, "lift | Squat | 100 lb | 5")
+        self.otrera.problem = "Activities can't be shown: Otrera couldn't be reached"
+        body = self.charts()
+        self.assertEqual((body["activities"], body["activities_error"]), ([], self.otrera.problem))
+        self.assertEqual(body["weeks"][-1]["volume"], 500)
 
     def test_bests_follow_links(self):
         self.lift(self.monday, "lift | Bench | 135 lb | 5\nlift | Flat Bench | 145 lb | 3")

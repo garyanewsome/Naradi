@@ -30,7 +30,7 @@ export const saveDailyImport = (days) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ days }),
   });
-export const listWorkouts = async () => (await apiRequest('/workouts')).days;
+export const listWorkouts = () => apiRequest('/workouts');
 export const listExercises = async () => (await apiRequest('/workouts/exercises')).exercises;
 
 async function postExercise(url, payload) {
@@ -44,10 +44,3 @@ export const linkExercise = (name, sameAs) => postExercise('/workouts/exercises/
 export const unlinkExercise = (name) => postExercise('/workouts/exercises/unlink', { name });
 
 export const listActivities = () => apiRequest('/activities');
-export const saveActivity = (entry, id) =>
-  apiRequest(id ? `/activities/${id}` : '/activities', {
-    method: id ? 'PUT' : 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(entry),
-  });
-export const deleteActivity = (id) => apiRequest(`/activities/${id}`, { method: 'DELETE' });

@@ -1,11 +1,9 @@
 """Workout log storage and API. Parsing lives in workout_parser.py.
 
-Saving replaces a day's pasted entries by kind: lift lines replace that day's
-lifts, walk lines replace its pasted walks (never ones added through
-Add Activity), and a kind the paste doesn't mention is left
-alone. So re-sending a day never duplicates, and adding the walk note after
-the lifting log doesn't wipe the lifts. Every saved paste is kept verbatim in
-workout_pastes, including ones whose entries were later replaced.
+Saving replaces a day's pasted lifts, so re-sending a day never duplicates.
+Walk lines are skipped: activities are logged in Otrera. Every saved paste is
+kept verbatim in workout_pastes, including ones whose entries were later
+replaced.
 
 Pasted lifts are refused for a date that already has lifts from the
 spreadsheet (app/workout_import.py), which would count them twice."""
@@ -25,14 +23,18 @@ class WorkoutPasteRequest(BaseModel):
     text: str
 
 
-def _existing_counts(conn, day: str) -> dict:
-    lifts = conn.execute(
+def _existing_lifts(conn, day: str) -> int:
+    return conn.execute(
         "SELECT count(*) AS n FROM lift_sets WHERE workout_date = %s AND workout_id IS NULL", (day,)
     ).fetchone()["n"]
-    walks = conn.execute(
-        "SELECT count(*) AS n FROM activities WHERE activity_date = %s AND paste_id IS NOT NULL", (day,)
-    ).fetchone()["n"]
-    return {"lift_sets": lifts, "walks": walks}
+
+
+def _notice(result: dict) -> str | None:
+    skipped = sum(day["skipped_walks"] for day in result["days"])
+    if not skipped:
+        return None
+    lines = "1 walk line was" if skipped == 1 else f"{skipped} walk lines were"
+    return f"{lines} not saved: walks are logged in Otrera."
 
 
 def _sheet_conflicts(conn, result: dict) -> list[dict]:
@@ -52,12 +54,8 @@ def preview(text: str) -> dict:
     with core._connect() as conn:
         result["errors"] += _sheet_conflicts(conn, result)
         for day in result["days"]:
-            existing = _existing_counts(conn, day["date"])
-            day["replaces"] = {
-                "lift_sets": existing["lift_sets"] if day["lifts"] else 0,
-                "walks": existing["walks"] if day["walks"] else 0,
-            }
-    return result
+            day["replaces"] = {"lift_sets": _existing_lifts(conn, day["date"]) if day["lifts"] else 0}
+    return {**result, "notice": _notice(result)}
 
 
 def save(text: str) -> dict:
@@ -79,10 +77,6 @@ def save(text: str) -> dict:
                 conn.execute(
                     "DELETE FROM lift_sets WHERE workout_date = %s AND workout_id IS NULL", (day["date"],)
                 )
-            if day["walks"]:
-                conn.execute(
-                    "DELETE FROM activities WHERE activity_date = %s AND paste_id IS NOT NULL", (day["date"],)
-                )
             position = 0
             for lift in day["lifts"]:
                 for reps in lift["reps"]:
@@ -96,21 +90,12 @@ def save(text: str) -> dict:
                         (paste_id, day["date"], position, lift["exercise"], lift["bodyweight"],
                          lift["weight"], lift["unit"], reps),
                     )
-            for walk in day["walks"]:
-                conn.execute(
-                    """
-                    INSERT INTO activities
-                        (paste_id, activity_date, activity, distance, distance_unit, duration_seconds)
-                    VALUES (%s, %s, %s, %s, %s, %s)
-                    """,
-                    (paste_id, day["date"], walk["activity"], walk["distance"],
-                     walk["distance_unit"], walk["duration_seconds"]),
-                )
-    return {**result, "saved": True}
+    return {**result, "saved": True, "notice": _notice(result)}
 
 
-def history(start: date | None = None, end: date | None = None) -> list[dict]:
-    """Saved days, newest first, one entry per set and per activity."""
+def history(start: date | None = None, end: date | None = None, logged: list[dict] = ()) -> list[dict]:
+    """Saved days, newest first, one entry per set and per activity. `logged`
+    is the activities to show beside the lifting (activities.read)."""
     def where(column):
         return (f"WHERE (%(start)s::date IS NULL OR {column} >= %(start)s) "
                 f"AND (%(end)s::date IS NULL OR {column} <= %(end)s)")
@@ -131,11 +116,11 @@ def history(start: date | None = None, end: date | None = None) -> list[dict]:
             """,
             params,
         ).fetchall()
-        logged = [
-            {**row, "workout_date": row.pop("activity_date")} for row in activities.entries(conn, start, end)
-        ]
+    others = [{**row, "workout_date": row["activity_date"]} for row in logged]
+    for row in others:
+        del row["activity_date"]
     days: dict[date, dict] = {}
-    for key, rows in (("sets", sets), ("activities", logged)):
+    for key, rows in (("sets", sets), ("activities", others)):
         for row in rows:
             entry = dict(row)
             day = entry.pop("workout_date")
@@ -165,7 +150,8 @@ def post_workout(request: WorkoutPasteRequest):
 
 @router.get("/workouts")
 def get_workouts(start: date | None = None, end: date | None = None):
-    return {"days": history(start, end)}
+    logged, problem = activities.read(start, end)
+    return {"days": history(start, end, logged), "activities_error": problem}
 
 
 def init_tables(conn) -> None:

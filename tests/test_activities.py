@@ -1,22 +1,109 @@
 import os
 import unittest
+from datetime import date
+from unittest import mock
+
+import httpx
 
 TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
 if TEST_DB_URL:
     os.environ["PLANNER_DB_URL"] = TEST_DB_URL
 
+from app import activities  # noqa: E402
 from app.planner import core  # noqa: E402
+from tests.fake_otrera import FakeOtrera  # noqa: E402
+
+
+def item(on, type_="Work walk", distance={"value": 1.5, "unit": "mi"}, seconds=1800, note=None):
+    return {"id": f"{on}-{type_}", "type": type_, "date": on, "distance": distance, "seconds": seconds, "note": note}
+
+
+class OtreraClientTests(unittest.TestCase):
+    def setUp(self):
+        for name, value in (("OTRERA_TOKEN", "secret"), ("OTRERA_URL", "http://otrera:8000"), ("_names", (0.0, []))):
+            patcher = mock.patch.object(activities, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def serve(self, *answers):
+        """Each answer is a page's (items, next_page), a status code or an exception."""
+        calls = []
+
+        def get(url, params, headers, timeout):
+            calls.append((url, params, headers))
+            answer = answers[min(len(calls), len(answers)) - 1]
+            if isinstance(answer, Exception):
+                raise answer
+            request = httpx.Request("GET", url)
+            if isinstance(answer, int):
+                return httpx.Response(answer, request=request)
+            if isinstance(answer, tuple):
+                return httpx.Response(200, json={"items": answer[0], "next_page": answer[1]}, request=request)
+            return httpx.Response(200, text=answer, request=request)
+
+        patcher = mock.patch.object(activities.httpx, "get", get)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return calls
+
+    def test_reads_every_page_oldest_first(self):
+        calls = self.serve(
+            ([item("2026-11-27")], "p2"),
+            ([item("2026-11-20", "Bike", distance=None, seconds=None, note="easy")], None),
+        )
+        found = activities.entries(date(2026, 11, 1), date(2026, 11, 30))
+        self.assertEqual([r["activity"] for r in found], ["Bike", "Work walk"])
+        self.assertEqual(
+            found[0],
+            {"id": "2026-11-20-Bike", "activity_date": date(2026, 11, 20), "activity": "Bike", "distance": None,
+             "distance_unit": None, "duration_seconds": None, "note": "easy"},
+        )
+        url, params, headers = calls[0]
+        self.assertEqual((url, headers), ("http://otrera:8000/v1/activities", {"Authorization": "Bearer secret"}))
+        self.assertEqual(params, {"limit": 200, "from": "2026-11-01", "to": "2026-11-30"})
+        self.assertEqual(calls[1][1]["page"], "p2")
+
+    def test_trouble_says_what_is_wrong(self):
+        for answer, words in (
+            (401, "refused Naradi's token"),
+            (403, "refused Naradi's token"),
+            (500, "answered with error 500"),
+            (httpx.ConnectError("x"), "couldn't be reached"),
+            (httpx.ReadTimeout("x"), "couldn't be reached"),
+            ("not json", "couldn't be read"),
+            (([{"type": "Walk"}], None), "couldn't be read"),
+        ):
+            with self.subTest(words=words):
+                self.serve(answer)
+                found, problem = activities.read()
+                self.assertEqual(found, [])
+                self.assertIn(words, problem)
+
+    def test_without_a_token_nothing_is_asked(self):
+        calls = self.serve(([], None))
+        with mock.patch.object(activities, "OTRERA_TOKEN", ""):
+            self.assertIn("no Otrera token", activities.read()[1])
+        self.assertEqual(calls, [])
+
+    def test_names_are_reused_for_a_while(self):
+        calls = self.serve(([item("2026-11-27"), item("2026-11-26", "Bike")], None), 500)
+        self.assertEqual(activities.names(), ["Bike", "Work walk"])
+        self.assertEqual(activities.names(), ["Bike", "Work walk"])
+        self.assertEqual(len(calls), 1)
+        with mock.patch.object(activities.time, "monotonic", return_value=10**9):
+            # Otrera down: the names known so far are kept.
+            self.assertEqual(activities.names(), ["Bike", "Work walk"])
+        self.assertEqual(len(calls), 2)
 
 
 @unittest.skipUnless(TEST_DB_URL, "PLANNER_TEST_DB_URL not set")
-class ActivityTests(unittest.TestCase):
+class ActivityRouteTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from app import activities, workouts
-        from app.planner import core
+        from app import workouts
 
         assert core.PLANNER_DB_URL == TEST_DB_URL
         core.init_planner_db()
@@ -26,82 +113,54 @@ class ActivityTests(unittest.TestCase):
         cls.client = TestClient(app)
 
     def setUp(self):
+        self.wipe()
+        self.otrera = FakeOtrera(self)
+
+    def tearDown(self):
+        self.wipe()
+
+    def wipe(self):
         with core._connect() as conn:
             for table in ("lift_sets", "activities", "walks", "workout_pastes"):
                 conn.execute(f"DELETE FROM {table}")
 
-    tearDown = setUp
+    def test_listing_is_newest_first(self):
+        self.otrera.add("2020-01-05")
+        self.otrera.add("2020-01-07", "Bike")
+        body = self.client.get("/activities").json()
+        self.assertEqual([(e["date"], e["activity"]) for e in body["entries"]],
+                         [("2020-01-07", "Bike"), ("2020-01-05", "Work walk")])
+        self.assertIsNone(body["error"])
 
-    def body(self, **changes):
-        return {"activity": "Work walk", "date": "2020-01-05", "minutes": 20, "distance": 1.0, **changes}
+    def test_naradi_cannot_add_change_or_delete(self):
+        self.assertEqual(self.client.post("/activities", json={}).status_code, 405)
+        self.assertIn(self.client.put("/activities/1", json={}).status_code, (404, 405))
+        self.assertIn(self.client.delete("/activities/1").status_code, (404, 405))
 
-    def add(self, **changes):
-        return self.client.post("/activities", json=self.body(**changes))
-
-    def listing(self):
-        return self.client.get("/activities").json()
-
-    def test_each_add_is_its_own_entry(self):
-        self.add()
-        self.add()
-        entries = self.listing()["entries"]
-        self.assertEqual(len(entries), 2)
-        self.assertEqual(
-            (entries[0]["date"], entries[0]["distance"], entries[0]["distance_unit"], entries[0]["duration_seconds"]),
-            ("2020-01-05", 1.0, "mi", 1200),
-        )
-
-    def test_time_only(self):
-        self.assertEqual(self.add(activity="Deep Squat Sit", minutes=5, distance=None).status_code, 200)
-        [entry] = self.listing()["entries"]
-        self.assertEqual((entry["distance"], entry["distance_unit"], entry["duration_seconds"]), (None, None, 300))
-
-    def test_names_are_offered_again_without_duplicates(self):
-        self.assertEqual(self.listing()["types"], ["Work walk", "Walk", "Bike", "Elliptical"])
-        self.add(activity="Deep Squat Sit")
-        self.add(activity="  deep   squat SIT ")
-        self.add(activity="work WALK")
-        listing = self.listing()
-        self.assertEqual(listing["types"], ["Work walk", "Walk", "Bike", "Elliptical", "Deep Squat Sit"])
-        self.assertEqual({e["activity"] for e in listing["entries"]}, {"Deep Squat Sit", "Work walk"})
-
-    def test_bad_entries_are_refused(self):
-        for changes in (
-            {"activity": "  "}, {"activity": "x" * 81}, {"minutes": 0}, {"minutes": 2000}, {"minutes": 0.001},
-            {"distance": 0}, {"distance": 0.001}, {"distance": -1}, {"distance_unit": "furlong"},
-            {"date": "2999-01-01"}, {"date": "soon"},
-        ):
-            with self.subTest(changes=changes):
-                self.assertIn(self.add(**changes).status_code, (400, 422))
-        self.assertEqual(self.listing()["entries"], [])
-
-    def test_edit_and_delete(self):
-        entry_id = self.add().json()["id"]
-        response = self.client.put(f"/activities/{entry_id}", json=self.body(minutes=25, distance=None))
-        self.assertEqual(response.status_code, 200)
-        [entry] = self.listing()["entries"]
-        self.assertEqual((entry["duration_seconds"], entry["distance"]), (1500, None))
-        self.assertEqual(self.client.delete(f"/activities/{entry_id}").status_code, 200)
-        self.assertEqual(self.client.delete(f"/activities/{entry_id}").status_code, 404)
-        self.assertEqual(self.client.put(f"/activities/{entry_id}", json=self.body()).status_code, 404)
-
-    def test_paste_never_replaces_entries_added_or_edited_by_hand(self):
-        paste = {"text": "WORKOUT 2020-01-05\nwalk | pad | 5 min\nwalk | pad | 6 min"}
-        self.add()
-        self.client.post("/workouts", json=paste)
-        edited = next(e for e in self.listing()["entries"] if e["duration_seconds"] == 360)
-        self.client.put(f"/activities/{edited['id']}", json=self.body(activity="pad", minutes=9))
-        self.client.post("/workouts", json={"text": "WORKOUT 2020-01-05\nwalk | pad | 7 min"})
-        self.assertEqual(
-            sorted(e["duration_seconds"] for e in self.listing()["entries"]), [420, 540, 1200]
-        )
+    def test_the_old_table_is_not_counted(self):
+        with core._connect() as conn:
+            conn.execute("INSERT INTO activities (activity_date, activity, duration_seconds) VALUES ('2020-01-05', 'Old', 60)")
+        self.assertEqual(self.client.get("/activities").json()["entries"], [])
+        self.assertEqual(self.client.get("/workouts").json()["days"], [])
 
     def test_shows_in_workout_history(self):
-        self.add()
+        self.otrera.add("2020-01-05")
         [day] = self.client.get("/workouts").json()["days"]
         self.assertEqual([a["activity"] for a in day["activities"]], ["Work walk"])
+        self.assertEqual((day["date"], day["sets"]), ("2020-01-05", []))
+
+    def test_an_unreachable_otrera_leaves_the_lifting(self):
+        self.client.post("/workouts", json={"text": "WORKOUT 2020-01-05\nlift | Squat | 100 lb | 5"})
+        self.otrera.problem = "Activities can't be shown: Otrera couldn't be reached"
+        body = self.client.get("/workouts").json()
+        self.assertEqual((len(body["days"]), body["activities_error"]), (1, self.otrera.problem))
+        self.assertEqual(self.client.get("/activities").json(), {"entries": [], "error": self.otrera.problem})
 
     def test_old_walks_copy_over_once(self):
+        def old():
+            with core._connect() as conn:
+                return [r["activity"] for r in conn.execute("SELECT activity FROM activities").fetchall()]
+
         with core._connect() as conn:
             conn.execute("DROP TABLE activities")  # only ever the throwaway test database
             paste = conn.execute("INSERT INTO workout_pastes (raw_text) VALUES ('x') RETURNING id").fetchone()["id"]
@@ -111,11 +170,11 @@ class ActivityTests(unittest.TestCase):
                 (paste,),
             )
         core.init_planner_db()
-        [entry] = self.listing()["entries"]
-        self.assertEqual((entry["activity"], entry["duration_seconds"]), ("pad", 600))
-        self.client.delete(f"/activities/{entry['id']}")
+        self.assertEqual(old(), ["pad"])
+        with core._connect() as conn:
+            conn.execute("DELETE FROM activities")
         core.init_planner_db()
-        self.assertEqual(self.listing()["entries"], [])
+        self.assertEqual(old(), [])
 
 
 if __name__ == "__main__":

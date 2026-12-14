@@ -56,7 +56,7 @@ function Fitness({ facts }) {
   const daily = facts.daily && facts.daily.week.days ? facts.daily : null;
   const avg = daily?.week.average;
   const before = daily?.previous.average;
-  const hasWork = gym.length || facts.previous_volume || facts.new_bests?.length || facts.activities?.length || avg;
+  const hasWork = gym.length || facts.previous_volume || facts.new_bests?.length || facts.activities?.length || facts.activities_error || avg;
   if (!hasWork) return null;
   return (
     <Section title="Fitness">
@@ -83,6 +83,7 @@ function Fitness({ facts }) {
           ))}
         </ul>
       )}
+      {facts.activities_error && <div style={dim}>{facts.activities_error}.</div>}
       {facts.activities?.length > 0 && (
         <ul style={list}>
           {facts.activities.map((a) => (

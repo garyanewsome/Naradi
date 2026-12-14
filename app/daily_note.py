@@ -1,6 +1,6 @@
 """Reads the "AI Fitness Dump" section of a daily note, as it is actually
-typed: loose weigh-ins, yesterday's calorie totals and today's so far, gym
-notes and walk times. Pure text in, plain data out; nothing is guessed that
+typed: loose weigh-ins, yesterday's calorie totals and today's so far and gym
+notes. Pure text in, plain data out; nothing is guessed that
 the preview can't show."""
 
 import re
@@ -51,31 +51,6 @@ def macros(text: str) -> dict:
     return found
 
 
-def walk(text: str) -> dict | None:
-    """"30:48 1.23mi", "42:52 | 1.67mi" or "30 min, 1.5 mi". Needs a time."""
-    distance = unit = None
-    match = re.search(r"(\d+(?:\.\d+)?)\s*(miles?|mi|kms?)\b", text, re.IGNORECASE)
-    if match:
-        distance, unit = float(match.group(1)), "km" if match.group(2).lower().startswith("k") else "mi"
-        text = text[: match.start()] + " " + text[match.end():]
-    seconds = None
-    clock = re.search(r"(?<![\d.])(?:(\d{1,2}):)?(\d{1,3})[:.]([0-5]\d)(?!\d)", text)
-    minutes = re.search(r"(\d+(?:\.\d+)?)\s*(?:minutes?|mins?|m)\b", text, re.IGNORECASE)
-    # The first one written is the walk's time; later ones are commentary.
-    if clock and (not minutes or clock.start() < minutes.start()):
-        seconds = int(clock.group(1) or 0) * 3600 + int(clock.group(2)) * 60 + int(clock.group(3))
-    elif minutes:
-        seconds = round(float(minutes.group(1)) * 60)
-    elif distance is not None:
-        bare = re.match(r"\s*(\d{1,3})\s*(?:\||,|$)", text)  # "56 | 1.32mi"
-        seconds = int(bare.group(1)) * 60 if bare else None
-    if not seconds or seconds > 86400:
-        return None
-    if distance is not None and not 0 < distance <= 1000:
-        distance = unit = None
-    return {"seconds": seconds, "distance": distance, "unit": unit}
-
-
 def _section(text: str) -> list[str]:
     lines = text.replace("’", "'").split("\n")
     for index, line in enumerate(lines):
@@ -92,10 +67,10 @@ def _section(text: str) -> list[str]:
 
 def parse(text: str) -> dict:
     """{"home", "pf", "body_note", "gym_session", "gym_note", "calories":
-    {"yesterday"|"today": {...}}, "as_of", "walks", "warnings"}. Empty parts
+    {"yesterday"|"today": {...}}, "as_of", "warnings"}. Empty parts
     are None or empty. Older notes with one calorie block count as "today"."""
     # "dated" turns true when the calories say which day they are for.
-    result = {"home": None, "pf": None, "calories": {}, "as_of": None, "walks": [], "warnings": [], "dated": False}
+    result = {"home": None, "pf": None, "calories": {}, "as_of": None, "warnings": [], "dated": False}
     body, gym, session = [], [], None
     area, block = "", "today"
     for raw in _section(text):
@@ -112,17 +87,10 @@ def parse(text: str) -> dict:
             continue
         key, colon, value = line.partition(":")
         key, value = key.strip().casefold(), value.strip()
+        # Walk lines are left alone: walks are logged in Otrera.
         if colon and re.fullmatch(r"walk(?:\s*\d+)?", key):
-            if value.casefold() not in _EMPTY:
-                found = walk(value)
-                if found:
-                    result["walks"].append({**found, "text": value})
-                    pace = found["seconds"] / 60 / found["distance"] if found["distance"] else None
-                    if pace and found["unit"] == "mi" and not 10 <= pace <= 60:
-                        result["warnings"].append(f"Check walk \"{value}\": that's {pace:.0f} minutes a mile")
-                else:
-                    result["warnings"].append(f"Walk \"{value}\" has no time I can read, so it was skipped")
-        elif area.endswith("scale"):
+            continue
+        if area.endswith("scale"):
             if colon and key in ("home", "pf"):
                 result[key] = weight(value)
         elif area.startswith("body"):

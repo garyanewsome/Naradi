@@ -5,6 +5,7 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Query
 
+from app import activities
 from app.planner import core
 from app.config import APP_TIMEZONE
 
@@ -33,9 +34,6 @@ _DAILY = {
     "gym_days": """
         SELECT DISTINCT workout_date AS day, 1 AS n FROM lift_sets
         WHERE workout_date BETWEEN %(start)s AND %(end)s""",
-    "activity_minutes": """
-        SELECT activity_date AS day, coalesce(sum(duration_seconds), 0) / 60.0 AS n FROM activities
-        WHERE activity_date BETWEEN %(start)s AND %(end)s GROUP BY 1""",
 }
 
 
@@ -53,6 +51,18 @@ def weekly(conn, start: date, weeks: int) -> list[dict]:
     return [{"start": week.isoformat(), **{k: round(v) for k, v in values.items()}} for week, values in totals.items()]
 
 
+def _add_activity_minutes(per_week: list[dict], start: date) -> str | None:
+    """Fills in activity_minutes from Otrera. If it can't be read, the weeks get
+    None (not a false zero) and the reason is returned."""
+    logged, problem = activities.read(start, start + timedelta(weeks=len(per_week), days=-1))
+    seconds = [0] * len(per_week)
+    for row in logged:
+        seconds[(row["activity_date"] - start).days // 7] += row["duration_seconds"] or 0
+    for week, total in zip(per_week, seconds):
+        week["activity_minutes"] = None if problem else round(total / 60)
+    return problem
+
+
 def trends(weeks: int) -> dict:
     today = core._today()
     this_week = monday_of(today)
@@ -68,6 +78,7 @@ def trends(weeks: int) -> dict:
         first = conn.execute(
             "SELECT (min(completed_at) AT TIME ZONE %s)::date AS day FROM todo_completions", (APP_TIMEZONE,)
         ).fetchone()["day"]
+    activities_error = _add_activity_minutes(per_week, start)
     dates: dict[int, list[str]] = {}
     for row in logs:
         dates.setdefault(row["habit_id"], []).append(row["logged_date"].isoformat())
@@ -75,6 +86,7 @@ def trends(weeks: int) -> dict:
         "start": start.isoformat(),
         "today": today.isoformat(),
         "weeks": per_week,
+        "activities_error": activities_error,
         "habit_grid": {"start": grid_start.isoformat(), "weeks": HABIT_GRID_WEEKS},
         "habits": [{"id": h["id"], "name": h["name"], "dates": dates.get(h["id"], [])} for h in habits],
         # Todo history only exists from when it started being recorded.

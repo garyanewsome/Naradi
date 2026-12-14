@@ -40,7 +40,7 @@ function Panel({ title, children, action }) {
 const row = { display: 'flex', flexWrap: 'wrap', gap: '14px 28px' };
 
 // The Fitness page's front door: today's numbers and how the week is going.
-export default function TodayTab({ active, days, onLog, version }) {
+export default function TodayTab({ active, days, onLog }) {
   const [daily, setDaily] = useState(null);
   const [charts, setCharts] = useState(null);
   const [error, setError] = useState('');
@@ -59,7 +59,7 @@ export default function TodayTab({ active, days, onLog, version }) {
     return () => {
       current = false;
     };
-  }, [active, version]);
+  }, [active]);
 
   if (error) return <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>;
   if (!daily || !charts) return <div style={dim}>Loading…</div>;
@@ -128,6 +128,7 @@ export default function TodayTab({ active, days, onLog, version }) {
           <Stat value={number(thisWeek.volume)} caption={`lb lifted${lastWeek ? ` (last week ${number(lastWeek.volume)})` : ''}`} />
           <Stat value={thisWeek.sets} caption="sets" />
         </div>
+        {charts.activities_error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{charts.activities_error}</div>}
         {otherCount > 0 && <div style={{ fontSize: 13 }}>{otherCount} other {otherCount === 1 ? 'activity' : 'activities'}, {minutesText(otherSeconds)}</div>}
       </Panel>
 

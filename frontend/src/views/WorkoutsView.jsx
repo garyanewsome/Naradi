@@ -114,7 +114,7 @@ function SubTabs({ options, value, onChange, isMobile }) {
 
 function History({ days }) {
   if (days === null) return <div style={dim}>Loading…</div>;
-  if (days.length === 0) return <div style={dim}>No workouts or activities yet. Upload your spreadsheet on the Import tab, or tap + to add an activity.</div>;
+  if (days.length === 0) return <div style={dim}>No workouts or activities yet. Upload your spreadsheet on the Import tab; activities come from Otrera.</div>;
   return <div style={cardGrid}>{days.map((day) => {
     const sessions = [...new Set(day.sets.map((s) => s.session).filter(Boolean))];
     const volume = Object.entries(day.volume).map(([unit, total]) => `${number(total)} ${unit}`);
@@ -331,14 +331,14 @@ export default function WorkoutsView({ onOpenDrawer, active }) {
   const [days, setDays] = useState(null);
   const [exercises, setExercises] = useState(null);
   const [error, setError] = useState('');
-  // Bumped after the + button saves, so the tabs showing activities reload.
-  const [version, setVersion] = useState(0);
+  const [activitiesError, setActivitiesError] = useState('');
   const isMobile = useIsMobile();
 
   async function refresh() {
     try {
       const [nextDays, nextExercises] = await Promise.all([listWorkouts(), listExercises()]);
-      setDays(nextDays);
+      setDays(nextDays.days);
+      setActivitiesError(nextDays.activities_error || '');
       setExercises(nextExercises);
       setError('');
     } catch {
@@ -369,7 +369,6 @@ export default function WorkoutsView({ onOpenDrawer, active }) {
             <TodayTab
               active={active}
               days={days}
-              version={version}
               onLog={() => {
                 setTab('log');
                 setLogView('daily');
@@ -379,7 +378,7 @@ export default function WorkoutsView({ onOpenDrawer, active }) {
           )}
 
           {tab === 'trends' && <SubTabs options={TRENDS_VIEWS} value={trendsView} onChange={setTrendsView} isMobile={isMobile} />}
-          {tab === 'trends' && trendsView === 'charts' && <ChartsTab active={active} version={version} />}
+          {tab === 'trends' && trendsView === 'charts' && <ChartsTab active={active} />}
           {/* Stays mounted so the search is still there after a look elsewhere. */}
           <div style={{ display: tab === 'trends' && trendsView === 'exercises' ? 'contents' : 'none' }}>
             <ExercisesTab exercises={exercises} onChange={setExercises} />
@@ -391,8 +390,9 @@ export default function WorkoutsView({ onOpenDrawer, active }) {
             <DailyTab active={active && tab === 'log' && logView === 'daily'} focus={focus} />
           </div>
           <div style={{ display: tab === 'log' && logView === 'activity' ? 'flex' : 'none', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 760, margin: '0 auto' }}>
-            <ActivityTab active={active && tab === 'log' && logView === 'activity'} version={version} onChange={refresh} />
+            <ActivityTab active={active && tab === 'log' && logView === 'activity'} />
           </div>
+          {tab === 'log' && logView === 'workouts' && activitiesError && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{activitiesError}</div>}
           {tab === 'log' && logView === 'workouts' && <History days={days} />}
           {/* Stays mounted so a preview survives a look at another tab. */}
           <div style={{ display: tab === 'log' && logView === 'import' ? 'flex' : 'none', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 760, margin: '0 auto' }}>
@@ -405,10 +405,6 @@ export default function WorkoutsView({ onOpenDrawer, active }) {
           setTab('log');
           setLogView('daily');
           setFocus((n) => n + 1);
-        }}
-        onAdded={() => {
-          setVersion((n) => n + 1);
-          refresh();
         }}
       />
     </div>

@@ -62,8 +62,8 @@ def charts(weeks: int) -> dict:
             """,
             (start, end),
         ).fetchall()
-        logged = activities.entries(conn, start, end)
         bests = personal_bests(conn)
+    logged, activities_error = activities.read(start, end)
 
     week_starts = [start + timedelta(weeks=i) for i in range(weeks)]
     lifting = {w: {"start": w.isoformat(), "volume": 0.0, "sets": 0, "gym_days": set()} for w in week_starts}
@@ -118,6 +118,7 @@ def charts(weeks: int) -> dict:
         ],
         "days": [{**days[d], "volume": round(days[d]["volume"])} for d in sorted(days)],
         "bests": bests,
+        "activities_error": activities_error,
     }
 
 

@@ -29,7 +29,7 @@ def report_note(text: str) -> str | None:
     how = (
         "lifting is added by uploading the workout spreadsheet on the Fitness page"
         if _LIFTING.search(report.group(0))
-        else "they can add it with the + button on the Fitness page"
+        else "they log it in Otrera, the workout app"
     )
     return (
         "The user is telling you about exercise they did. You cannot record workouts or activities from chat: "
@@ -209,8 +209,9 @@ def _total(rows: list[dict]) -> str:
 
 
 def activity_totals(activity: str | None = None, period: str | None = None) -> str:
-    with core._connect() as conn:
-        logged = activities.entries(conn)
+    logged, problem = activities.read()
+    if problem:
+        return f"{problem}. Don't guess any activity numbers; say they couldn't be read."
     if not logged:
         return "No activities have been logged yet."
     names = list(dict.fromkeys(r["activity"] for r in logged))
@@ -251,15 +252,13 @@ def mentions(text: str) -> bool:
     """Whether the text names a logged exercise or activity: two words of its
     name, or its only word."""
     said = _words(text)
-    names = [e["name"] for e in workout_import.list_exercises()]
-    with core._connect() as conn:
-        names += [r["activity"] for r in conn.execute("SELECT DISTINCT activity FROM activities").fetchall()]
-    for name in names:
+    def named(name):
         words = _words(name)
-        hits = sum(any(_same(w, s) for s in said) for w in words)
-        if words and hits >= min(2, len(words)):
-            return True
-    return False
+        return bool(words) and sum(any(_same(w, s) for s in said) for w in words) >= min(2, len(words))
+
+    # Otrera is only asked when no exercise matches.
+    return (any(named(e["name"]) for e in workout_import.list_exercises())
+            or any(named(name) for name in activities.names()))
 
 
 HOOKS = chat_hooks.Hooks("the workout log", report_note=report_note)
