@@ -1,5 +1,6 @@
 import os
 import unittest
+import unittest.mock
 from datetime import date, timedelta
 
 TEST_DB_URL = os.environ.get("PLANNER_TEST_DB_URL")
@@ -49,6 +50,19 @@ class DbTests(unittest.TestCase):
         self.assertIsNone(tallies.bump(tid + 999, 1))
         tallies.delete(tid)
         self.assertEqual(tallies.list_all(), [])
+
+    def test_a_past_day_can_be_corrected(self):
+        tid = tallies.create("Coffee")
+        with unittest.mock.patch.object(core, "_today", return_value=TODAY):
+            tallies.bump(tid, 1)
+            two_days_ago = TODAY - timedelta(days=2)
+            self.assertEqual(tallies.bump(tid, 1, two_days_ago), 1)
+            self.assertEqual(tallies.bump(tid, 1, two_days_ago), 2)
+            self.assertEqual(tallies.bump(tid, -1, two_days_ago), 1)  # a mistake taken back
+            self.assertEqual(tallies.bump(tid, -3, two_days_ago), 0)  # never below zero
+            [tally] = tallies.list_all()
+            self.assertEqual(tally["totals"]["today"], 1)  # today untouched
+            self.assertEqual([d["count"] for d in tally["last_7_days"]][-3:], [0, 0, 1])
 
     def test_groups(self):
         a = tallies.create("Tally A", "  Work   desk ")
