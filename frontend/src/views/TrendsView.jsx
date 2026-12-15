@@ -74,6 +74,7 @@ export default function TrendsView({ onOpenDrawer, active }) {
           </div>
           {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>}
           {!data && !error && <div style={dim}>Loading…</div>}
+          {data?.lifts_error && <div role="status" style={{ fontSize: 13, color: '#ffb020' }}>{data.lifts_error}.</div>}
           {data && (
             <>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: 12 }}>

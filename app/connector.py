@@ -8,7 +8,7 @@ from datetime import date
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 
-from app import workout_chat, workout_import, workouts
+from app import lifts, workout_chat, workout_import, workouts
 from app.planner import core
 from app.config import CONNECTOR_TOKEN
 
@@ -49,17 +49,19 @@ def session(on: date | None = None) -> str:
     is none, says so and gives the latest day instead."""
     today = core._today()
     wanted = on or today
-    days = [d for d in workouts.history(end=wanted) if d["sets"]]
+    history, problem = workouts.history(end=wanted)
+    days = [d for d in history if d["sets"]]
+    missing = [f"{problem}. Workouts logged there may be missing."] if problem else []
     if not days:
-        return f"No lifting is logged on or before {wanted:%A %B %-d, %Y}."
+        return "\n".join([f"No lifting is logged on or before {wanted:%A %B %-d, %Y}.", *missing])
     day = days[0]
     shown = date.fromisoformat(day["date"])
     lines = []
     if shown != wanted:
         asked = "today" if on is None else f"{wanted:%A %B %-d}"
         lines.append(
-            f"Nothing is logged for {asked} ({wanted.isoformat()}). If they lifted then, the spreadsheet still "
-            "needs importing on Fitness, Import. The latest earlier workout is below."
+            f"Nothing is logged for {asked} ({wanted.isoformat()}). If they lifted then, it hasn't synced to "
+            "Otrera, or the spreadsheet still needs importing on Fitness, Import. The latest earlier workout is below."
         )
     names = list(dict.fromkeys(s["session"] for s in day["sets"] if s["session"]))
     volume = ", ".join(f"{_number(total)} {unit}" for unit, total in day["volume"].items())
@@ -75,7 +77,7 @@ def session(on: date | None = None) -> str:
             if item.get("note"):
                 lines.append(f"  note: {item['note']}")
         lines.append(f"  {_set(item)}")
-    return "\n".join(lines)
+    return "\n".join(lines + missing)
 
 
 @router.get("/connector/session")
@@ -96,4 +98,7 @@ def get_activities(activity: str | None = Query(None, max_length=80), period: st
 @router.get("/connector/bests")
 def get_bests():
     listed = workout_import.list_exercises()
-    return {"text": workout_chat.lifts(None) if listed else "No lifting has been logged yet."}
+    if listed:
+        return {"text": workout_chat.lifts(None)}
+    problem = lifts.problem()
+    return {"text": "No lifting has been logged yet." + (f" {problem}." if problem else "")}

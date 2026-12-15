@@ -9,7 +9,7 @@ import ChartsTab from './ChartsTab.jsx';
 import DailyTab from './DailyTab.jsx';
 import ExercisesTab from './ExercisesTab.jsx';
 import TodayTab from './TodayTab.jsx';
-import { card, cardGrid, dim, longDate, number, outline, solid } from './workoutStyles.js';
+import { card, cardGrid, dim, longDate, number, outline, repsText, solid } from './workoutStyles.js';
 
 const TABS = [
   ['today', 'Today'],
@@ -65,7 +65,7 @@ function SetList({ sets }) {
               <div key={i} style={{ padding: '3px 0' }}>
                 <div role="row" style={columns}>
                   <span role="cell">{weightText(set)}</span>
-                  <span role="cell">{set.reps}</span>
+                  <span role="cell">{repsText(set)}</span>
                   {/* The x fallback covers sets saved before the text was kept. */}
                   <span role="cell">{set.myo_raw || (set.myo ? 'x' : '')}</span>
                   <span role="cell">{set.weight === null ? '—' : number(set.weight * set.reps)}</span>
@@ -114,7 +114,7 @@ function SubTabs({ options, value, onChange, isMobile }) {
 
 function History({ days }) {
   if (days === null) return <div style={dim}>Loading…</div>;
-  if (days.length === 0) return <div style={dim}>No workouts or activities yet. Upload your spreadsheet on the Import tab; activities come from Otrera.</div>;
+  if (days.length === 0) return <div style={dim}>No workouts or activities yet. They come from Otrera; lifting can also be uploaded from your spreadsheet on the Import tab.</div>;
   return <div style={cardGrid}>{days.map((day) => {
     const sessions = [...new Set(day.sets.map((s) => s.session).filter(Boolean))];
     const volume = Object.entries(day.volume).map(([unit, total]) => `${number(total)} ${unit}`);
@@ -332,6 +332,7 @@ export default function WorkoutsView({ onOpenDrawer, active }) {
   const [exercises, setExercises] = useState(null);
   const [error, setError] = useState('');
   const [activitiesError, setActivitiesError] = useState('');
+  const [liftsError, setLiftsError] = useState('');
   const isMobile = useIsMobile();
 
   async function refresh() {
@@ -339,6 +340,7 @@ export default function WorkoutsView({ onOpenDrawer, active }) {
       const [nextDays, nextExercises] = await Promise.all([listWorkouts(), listExercises()]);
       setDays(nextDays.days);
       setActivitiesError(nextDays.activities_error || '');
+      setLiftsError(nextDays.lifts_error || '');
       setExercises(nextExercises);
       setError('');
     } catch {
@@ -365,6 +367,7 @@ export default function WorkoutsView({ onOpenDrawer, active }) {
         {/* The bottom padding lets the last card scroll clear of the + button. */}
         <div style={{ maxWidth: 1240, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 88 }}>
           {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>}
+          {liftsError && <div role="status" style={{ fontSize: 13, color: '#ffb020' }}>{liftsError}.</div>}
           {tab === 'today' && (
             <TodayTab
               active={active}

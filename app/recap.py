@@ -85,10 +85,12 @@ def _grouped(rows: list[dict], line) -> dict[str, list[str]]:
 
 
 def _set(item: dict) -> str:
+    held = item.get("seconds") if not item["reps"] else None
+    done = f"{held} s" if held else f"{item['reps']}"
     if item["weight"] is None:
-        return f"{item['reps']} reps"
+        return done if held else f"{done} reps"
     side = "" if item["per_side"] is None else f" ({item['per_side']:g} a side)"
-    return f"{item['weight']:g} {item['unit'] or 'lb'}{side} × {item['reps']}"
+    return f"{item['weight']:g} {item['unit'] or 'lb'}{side} × {done}"
 
 
 def _amount(value: float) -> str:
@@ -151,6 +153,8 @@ def body(facts: dict) -> str:
     section("Done", [counts, *_listed(done)])
 
     training = []
+    if facts.get("lifts_error"):
+        training.append(f"- {facts['lifts_error']}.")
     if facts["gym"] or facts["previous_volume"]:
         training.append(
             f"{_plural(len(facts['gym']), 'gym day')}, {facts['volume']:,} lb lifted "

@@ -13,9 +13,11 @@ const list = { margin: '4px 0 0', paddingLeft: 18, fontSize: 14, lineHeight: 1.5
 const num = (n) => Number(n).toLocaleString(undefined, { maximumFractionDigits: 1 });
 const plural = (n, word, many) => `${num(n)} ${n === 1 ? word : many || `${word}s`}`;
 const set = (s) => {
-  if (s.weight == null) return `${s.reps} reps`;
+  const held = !s.reps && s.seconds;
+  const done = held ? `${s.seconds} s` : s.reps;
+  if (s.weight == null) return held ? done : `${done} reps`;
   const side = s.per_side == null ? '' : ` (${s.per_side} a side)`;
-  return `${s.weight} ${s.unit || 'lb'}${side} × ${s.reps}`;
+  return `${s.weight} ${s.unit || 'lb'}${side} × ${done}`;
 };
 
 function Tile({ label, value, sub }) {
@@ -56,7 +58,7 @@ function Fitness({ facts }) {
   const daily = facts.daily && facts.daily.week.days ? facts.daily : null;
   const avg = daily?.week.average;
   const before = daily?.previous.average;
-  const hasWork = gym.length || facts.previous_volume || facts.new_bests?.length || facts.activities?.length || facts.activities_error || avg;
+  const hasWork = gym.length || facts.previous_volume || facts.new_bests?.length || facts.activities?.length || facts.activities_error || facts.lifts_error || avg;
   if (!hasWork) return null;
   return (
     <Section title="Fitness">
@@ -69,6 +71,7 @@ function Fitness({ facts }) {
         )}
         {avg?.protein_g != null && <Tile label="protein a day (g)" value={num(avg.protein_g)} sub={before?.protein_g != null ? `week before: ${num(before.protein_g)}` : null} />}
       </div>
+      {facts.lifts_error && <div style={dim}>{facts.lifts_error}.</div>}
       {gym.length > 0 && (
         <ul style={list}>
           {gym.map((g) => (
