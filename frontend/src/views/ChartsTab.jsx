@@ -94,7 +94,7 @@ function ActivityChart({ data }) {
   const [measure, setMeasure] = useState('time');
   const chosen =
     data.activities.find((a) => a.activity === choice) ||
-    data.activities.find((a) => a.activity === 'Work walk') ||
+    data.activities.find((a) => a.activity === 'Walk (indoor)') ||
     data.activities[0];
   if (data.activities_error) {
     return (
