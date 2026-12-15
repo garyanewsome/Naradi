@@ -66,7 +66,46 @@ function Tile({ tally, selected, onBump, onSelect }) {
   );
 }
 
-function Detail({ tally, groups, onDelete, onRename, onSetGroup }) {
+// Fixes a mistake on a day that has passed: pick the day, then add or remove one.
+function FixDay({ tally, onBumpDay, setError }) {
+  const today = tally.last_30_days[tally.last_30_days.length - 1].date; // the server's today
+  const [day, setDay] = useState(today);
+  const [seen, setSeen] = useState(null); // the count a change just returned
+  const known = tally.last_30_days.find((d) => d.date === day);
+  const count = seen && seen.day === day ? seen.count : known ? known.count : null;
+
+  async function change(delta) {
+    try {
+      setSeen({ day, count: await onBumpDay(tally, delta, day) });
+      setError('');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      <label style={{ fontSize: 12, color: 'var(--text-dim)' }} htmlFor={`fix-${tally.id}`}>Fix a day</label>
+      <input
+        id={`fix-${tally.id}`}
+        type="date"
+        value={day}
+        max={today}
+        onChange={(e) => e.target.value && setDay(e.target.value)}
+        style={{ ...inputStyle, padding: '6px 10px' }}
+      />
+      <button type="button" onClick={() => change(-1)} disabled={count === 0} aria-label={`${tally.name}: remove one on ${day}`} style={{ ...small, width: 40, border: '1px solid var(--border-strong)', color: 'var(--text-dim)', fontSize: 16, opacity: count === 0 ? 0.35 : 1 }}>
+        −
+      </button>
+      <span aria-live="polite" style={{ minWidth: 28, textAlign: 'center', fontSize: 16, fontWeight: 600 }}>{count ?? '·'}</span>
+      <button type="button" onClick={() => change(1)} aria-label={`${tally.name}: add one on ${day}`} style={{ ...small, width: 40, border: '1px solid var(--accent-glow)', color: 'var(--accent)', fontSize: 16 }}>
+        +
+      </button>
+    </div>
+  );
+}
+
+function Detail({ tally, groups, onDelete, onRename, onSetGroup, onBumpDay }) {
   const isMobile = useIsMobile();
   const [confirming, setConfirming] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -153,6 +192,7 @@ function Detail({ tally, groups, onDelete, onRename, onSetGroup }) {
           Set group
         </button>
       </form>
+      <FixDay tally={tally} onBumpDay={onBumpDay} setError={setError} />
       {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>}
       <div style={{ display: 'flex', gap: isMobile ? 18 : 32, flexWrap: 'wrap' }}>
         <Stat label="today" value={totals.today} />
@@ -198,6 +238,13 @@ export default function TalliesPanel() {
       setError(err.message);
     }
     refresh();
+  }
+
+  // A change to another day: the server's count for it comes back.
+  async function handleBumpDay(tally, delta, day) {
+    const { count } = await bumpTally(tally.id, delta, day);
+    refresh();
+    return count;
   }
 
   async function handleAdd(e) {
@@ -332,7 +379,7 @@ export default function TalliesPanel() {
         <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Nothing counted yet. Add something like "Coffee", then tap its tile each time.</div>
       )}
       {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>}
-      {selected && <Detail key={selected.id} tally={selected} groups={groups} onDelete={handleDelete} onRename={handleRename} onSetGroup={handleSetGroup} />}
+      {selected && <Detail key={selected.id} tally={selected} groups={groups} onDelete={handleDelete} onRename={handleRename} onSetGroup={handleSetGroup} onBumpDay={handleBumpDay} />}
     </>
   );
 }

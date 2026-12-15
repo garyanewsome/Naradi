@@ -63,6 +63,15 @@ def read(start: date | None = None, end: date | None = None, otrera: bool = True
             """,
             {"start": start, "end": end},
         ).fetchall()
+    # A date comes from Otrera, unless every Otrera workout that day is still
+    # unfinished and Naradi has its own record: a half-logged workout must not
+    # hide the fuller sheet record. Finished ones win, as does Otrera when
+    # Naradi has nothing for the day.
+    own_dates = {row["workout_date"] for row in ours}
+    unfinished: dict = {}
+    for row in theirs:
+        unfinished[row["workout_date"]] = unfinished.get(row["workout_date"], True) and row.pop("unfinished", False)
+    theirs = [row for row in theirs if not (unfinished[row["workout_date"]] and row["workout_date"] in own_dates)]
     covered = {row["workout_date"] for row in theirs}
     sets = [dict(row) for row in ours if row["workout_date"] not in covered]
     sets += [

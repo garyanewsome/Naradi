@@ -193,7 +193,10 @@ def load() -> tuple[list[dict], dict]:
             for item in detail["sets"]:
                 if item["exercise_id"] not in exercises:  # removed or merged since
                     exercises[item["exercise_id"]] = _get(f"/v1/exercises/{item['exercise_id']}")
-            rows += _rows(session, detail, program, exercises)
+            said = _rows(session, detail, program, exercises)
+            for row in said:
+                row["unfinished"] = session.get("status") != "done"
+            rows += said
         names = {
             key(said): exercise["name"]
             for exercise in exercises.values() if not exercise.get("deleted_at")

@@ -11,7 +11,9 @@ The spreadsheet is still the main record while the app is on trial, so Naradi
 combines the two by date:
 
 - A date with lifting in Otrera shows Otrera's sets only, even if Naradi also
-  has some for it (finished or still in progress).
+  has some for it, once an Otrera workout that day is finished. If every
+  Otrera workout that day is still in progress and Naradi has its own record,
+  Naradi's shows instead, so a half-logged workout never hides a fuller one.
 - Every other date shows Naradi's own: the spreadsheet import and pasted
   workouts, which work as before and keep writing to Naradi's tables. Nothing
   there is changed or removed.
