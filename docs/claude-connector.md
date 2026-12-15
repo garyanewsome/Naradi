@@ -51,8 +51,9 @@ homelab's address and the full path to this folder:
 
 Quit Claude completely and open it again. Ask: "what was today's lift?"
 
-The connector reads what has been imported, so upload the spreadsheet on
-Fitness → Import first.
+The connector reads lifting logged in Otrera and what has been imported into
+Naradi (see [otrera.md](otrera.md)), so for workouts logged only in the
+spreadsheet, upload it on Fitness → Import first.
 
 ## Network
 

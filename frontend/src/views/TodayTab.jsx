@@ -4,16 +4,16 @@ import { shortDate } from '../components/Charts.jsx';
 import { minutesText } from '../lib/activities.js';
 import { balanceText, macroText } from '../lib/daily.js';
 import { trendChange } from '../lib/trend.js';
-import { card, cardGrid, dim, longDate, number, outline, solid } from './workoutStyles.js';
+import { card, cardGrid, dim, longDate, number, outline, repsText, solid } from './workoutStyles.js';
 
 const label = { fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--accent)' };
 const big = { fontSize: 26, fontWeight: 700, lineHeight: 1.1 };
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 function setText(set) {
-  if (set.weight === null) return `${set.reps} reps`;
+  if (set.weight === null) return !set.reps && set.seconds ? repsText(set) : `${set.reps} reps`;
   const side = set.per_side === null ? '' : ` (${number(set.per_side)} a side)`;
-  return `${number(set.weight)} ${set.unit || 'lb'}${side} × ${set.reps}`;
+  return `${number(set.weight)} ${set.unit || 'lb'}${side} × ${repsText(set)}`;
 }
 
 function Stat({ value, caption }) {
@@ -139,7 +139,7 @@ export default function TodayTab({ active, days, onLog }) {
             <div style={dim}>{[plural(lastWorkout.sets.length, 'set'), lastVolume].filter(Boolean).join(' · ')}</div>
           </>
         ) : (
-          <div style={dim}>No workouts yet. Upload your spreadsheet on the Log tab.</div>
+          <div style={dim}>No workouts yet. Log one in Otrera, or upload your spreadsheet on the Log tab.</div>
         )}
       </Panel>
 

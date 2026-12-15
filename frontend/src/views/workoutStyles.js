@@ -11,3 +11,6 @@ export const solid = { ...outline, background: 'var(--accent)', color: 'var(--ac
 
 export const number = (value) => value.toLocaleString(undefined, { maximumFractionDigits: 2 });
 export const longDate = (iso) => parseISODate(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+
+// A held exercise logged in Otrera has seconds in place of reps.
+export const repsText = (set) => (!set.reps && set.seconds ? `${set.seconds} s` : `${set.reps}`);

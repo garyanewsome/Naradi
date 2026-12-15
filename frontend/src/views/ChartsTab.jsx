@@ -3,7 +3,7 @@ import { exerciseHistory, workoutCharts } from '../api/index.js';
 import { Bars, ChartCard, DayGrid, Line, Table, shortDate } from '../components/Charts.jsx';
 import DailyCharts from '../components/DailyCharts.jsx';
 import { minutesText } from '../lib/activities.js';
-import { cardGrid, dim, number, outline, solid } from './workoutStyles.js';
+import { cardGrid, dim, number, outline, repsText, solid } from './workoutStyles.js';
 
 const RANGES = [
   [4, '4 weeks'],
@@ -15,9 +15,9 @@ const select = { background: 'var(--panel-2)', border: '1px solid var(--border-s
 const plural = (count, word, many = `${word}s`) => `${count} ${count === 1 ? word : many}`;
 
 function setText(set) {
-  if (set.weight === null) return `${set.reps} reps`;
+  if (set.weight === null) return !set.reps && set.seconds ? repsText(set) : `${set.reps} reps`;
   const side = set.per_side === null ? '' : ` (${number(set.per_side)} a side)`;
-  return `${number(set.weight)} ${set.unit || 'lb'}${side} × ${set.reps}`;
+  return `${number(set.weight)} ${set.unit || 'lb'}${side} × ${repsText(set)}`;
 }
 
 const nowrap = (text) => <span style={{ whiteSpace: 'nowrap' }}>{text}</span>;
@@ -59,7 +59,7 @@ function ExerciseChart({ data }) {
         .filter((d) => d.date >= data.start && (d.best.weight !== null) === weighted)
         .map((d) => ({
           date: d.date,
-          value: weighted ? d.best.weight * (d.best.unit === 'kg' ? LB_PER_KG : 1) : d.best.reps,
+          value: weighted ? d.best.weight * (d.best.unit === 'kg' ? LB_PER_KG : 1) : d.best.reps || d.best.seconds || 0,
           detail: setText(d.best),
         }))
         .reverse()

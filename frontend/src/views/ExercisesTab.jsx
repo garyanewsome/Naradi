@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { exerciseHistory, linkExercise, unlinkExercise } from '../api/index.js';
-import { card, cardGrid, dim, longDate, number, outline } from './workoutStyles.js';
+import { card, cardGrid, dim, longDate, number, outline, repsText } from './workoutStyles.js';
 
 const normal = (name) => name.toLowerCase().replace(/\s+/g, ' ').trim();
 const columns = { display: 'grid', gridTemplateColumns: '1.2fr 0.6fr 1fr', columnGap: 10, fontSize: 14 };
@@ -12,7 +12,7 @@ function weightText(set) {
   return set.per_side === null ? total : `${total} (${number(set.per_side)} a side)`;
 }
 
-const setText = (set) => `${set.weight === null ? '' : `${weightText(set)} × `}${set.reps}${set.weight === null ? ' reps' : ''}${set.myo_raw ? ` (${set.myo_raw})` : ''}`;
+const setText = (set) => `${set.weight === null ? '' : `${weightText(set)} × `}${repsText(set)}${set.weight === null && !(set.seconds && !set.reps) ? ' reps' : ''}${set.myo_raw ? ` (${set.myo_raw})` : ''}`;
 
 function PastSets({ name, version }) {
   const [data, setData] = useState(null);
@@ -64,7 +64,7 @@ function PastSets({ name, version }) {
               <div key={i} style={{ padding: '3px 0' }}>
                 <div role="row" style={columns}>
                   <span role="cell">{set.weight === null ? weightText(set) : `${number(set.weight)}${set.unit === 'kg' ? ' kg' : ''}`}</span>
-                  <span role="cell">{set.reps}</span>
+                  <span role="cell">{repsText(set)}</span>
                   <span role="cell">{set.myo_raw || (set.myo ? 'x' : '')}</span>
                 </div>
                 {detail && <div style={{ ...dim, fontSize: 11 }}>{detail}</div>}
@@ -78,7 +78,8 @@ function PastSets({ name, version }) {
 }
 
 function Exercise({ entry, exercises, open, onToggle, onLinkChange }) {
-  const linked = entry.variants.filter((v) => normal(v) !== normal(entry.name));
+  // Only names linked by hand can be unlinked; Otrera’s own aliases can’t.
+  const linked = entry.linked.filter((v) => normal(v) !== normal(entry.name));
   return (
     <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12 }}>
       <button type="button" onClick={onToggle} aria-expanded={open} style={{ background: 'transparent', border: 'none', padding: 0, color: 'var(--text)', textAlign: 'left' }}>
