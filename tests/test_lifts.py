@@ -50,9 +50,9 @@ class FakeApi:
         patcher.start()
         case.addCleanup(patcher.stop)
 
-    def session(self, ident, on, sets, day="d1", label=None):
+    def session(self, ident, on, sets, day="d1", label=None, status="done"):
         self.sessions[ident] = {
-            "id": ident, "date": str(on), "day_id": day, "program_id": "p1" if day else None, "label": label,
+            "id": ident, "date": str(on), "status": status, "day_id": day, "program_id": "p1" if day else None, "label": label,
             "updated_at": "2026-11-01T00:00:00Z", "started_at": None,
             # Otrera's totals leave warm-ups out.
             "totals": {"sets": sum(s["exercise_id"] != "bike" for s in sets), "volume": 0},
@@ -202,6 +202,21 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(history["best"]["weight"], 235)
         # The import still sees only its own.
         self.assertEqual(sum(e["sets"] for e in workout_import.list_exercises(otrera=False)), 2)
+
+    def test_an_unfinished_workout_does_not_hide_a_fuller_record(self):
+        from app import lifts
+
+        self.own("2026-11-21", "Flat Bench", 500, 1)
+        self.own("2026-11-24", "Flat Bench", 200, 8)
+        self.api.session("s1", "2026-11-21", [lifted(225, 7)], status="in_progress")  # sheet has it
+        self.api.session("s2", "2026-11-24", [lifted(205, 8)], status="done")  # finished: Otrera wins
+        self.api.session("s3", "2026-11-26", [lifted(235, 5)], status="in_progress")  # nothing else has it
+        log = lifts.read()
+        self.assertEqual(
+            [(str(r["workout_date"]), r["weight"]) for r in log.sets],
+            [("2026-11-21", 500.0), ("2026-11-24", 205.0), ("2026-11-26", 235.0)],
+        )
+        self.assertFalse(any("unfinished" in r for r in log.sets))
 
     def test_recap_charts_trends_and_chat(self):
         from app import recap, recap_facts, trends, workout_charts, workout_chat
