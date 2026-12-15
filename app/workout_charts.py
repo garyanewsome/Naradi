@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Query
 
-from app import activities, workout_import
+from app import activities, lifts, workout_import
 from app.planner import core
 
 router = APIRouter()
@@ -20,27 +20,15 @@ def _pounds(weight: float, unit: str | None) -> float:
     return weight * workout_import.LB_PER_KG if unit == "kg" else weight
 
 
-def personal_bests(conn) -> list[dict]:
+def personal_bests(log: lifts.Log) -> list[dict]:
     """All time, one per exercise (linked names together), newest first."""
-    aliases = {
-        row["alias_key"]: row["canonical"]
-        for row in conn.execute("SELECT alias_key, canonical FROM exercise_aliases").fetchall()
-    }
-    rows = conn.execute(
-        """
-        SELECT exercise, workout_date, weight::float8 AS weight, weight_unit AS unit,
-               per_side::float8 AS per_side, reps, bodyweight
-        FROM lift_sets ORDER BY workout_date DESC, position
-        """
-    ).fetchall()
     grouped: dict[str, dict] = {}
-    for row in rows:
-        item = dict(row)
-        recorded = item.pop("exercise")
-        name = aliases.get(workout_import.exercise_key(recorded), recorded)
-        # Newest first, so the first spelling seen is the current one.
+    # Newest day first, so the first spelling seen is the current one.
+    for row in sorted(log.sets, key=lambda r: r["workout_date"], reverse=True):
+        name = log.name(row["exercise"])
         group = grouped.setdefault(workout_import.exercise_key(name), {"exercise": name, "sets": []})
-        item["date"] = item.pop("workout_date").isoformat()
+        item = {f: row[f] for f in ("weight", "unit", "per_side", "reps", "bodyweight", "seconds") if f in row}
+        item["date"] = row["workout_date"].isoformat()
         group["sets"].append(item)
     bests = [{"exercise": g["exercise"], **workout_import.best_set(g["sets"])} for g in grouped.values()]
     bests.sort(key=lambda b: b["exercise"].casefold())
@@ -54,15 +42,9 @@ def charts(weeks: int) -> dict:
     start = _monday(today) - timedelta(weeks=weeks - 1)
     # Through tomorrow: the log accepts a date one day ahead.
     end = today + timedelta(days=1)
-    with core._connect() as conn:
-        sets = conn.execute(
-            """
-            SELECT workout_date, weight::float8 AS weight, weight_unit AS unit, reps
-            FROM lift_sets WHERE workout_date BETWEEN %s AND %s
-            """,
-            (start, end),
-        ).fetchall()
-        bests = personal_bests(conn)
+    log = lifts.read()
+    sets = [r for r in log.sets if start <= r["workout_date"] <= end]
+    bests = personal_bests(log)
     logged, activities_error = activities.read(start, end)
 
     week_starts = [start + timedelta(weeks=i) for i in range(weeks)]
@@ -118,6 +100,7 @@ def charts(weeks: int) -> dict:
         ],
         "days": [{**days[d], "volume": round(days[d]["volume"])} for d in sorted(days)],
         "bests": bests,
+        "lifts_error": log.problem,
         "activities_error": activities_error,
     }
 

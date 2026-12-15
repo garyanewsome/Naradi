@@ -5,7 +5,7 @@ words the answer."""
 import re
 from datetime import date, timedelta
 
-from app import activities, chat_hooks, workout_charts, workout_import
+from app import activities, chat_hooks, lifts as lift_log, otrera_lifts, workout_charts, workout_import
 from app.planner import core
 
 # Words that don't narrow down which exercise or activity is meant.
@@ -27,7 +27,7 @@ def report_note(text: str) -> str | None:
     if not report or "?" in text:
         return None
     how = (
-        "lifting is added by uploading the workout spreadsheet on the Fitness page"
+        "they log it in Otrera, the workout app, or upload the workout spreadsheet on the Fitness page"
         if _LIFTING.search(report.group(0))
         else "they log it in Otrera, the workout app"
     )
@@ -68,10 +68,16 @@ def _number(value: float) -> str:
 
 
 def _set(item: dict) -> str:
+    # A held exercise from Otrera has seconds in place of reps.
+    held = item.get("seconds") if not item["reps"] else None
     if item["weight"] is None:
-        text = f"{item['reps']} reps" + (" at bodyweight" if item.get("bodyweight") else " (no weight recorded)")
+        text = f"{held} seconds" if held else f"{item['reps']} reps"
+        if item.get("bodyweight"):
+            text += " at bodyweight"
+        elif not held:
+            text += " (no weight recorded)"
     else:
-        text = f"{_number(item['weight'])} {item['unit'] or 'lb'} x {item['reps']}"
+        text = f"{_number(item['weight'])} {item['unit'] or 'lb'} x " + (f"{held} seconds" if held else f"{item['reps']}")
     if item.get("myo_raw"):
         text += f" (myo {item['myo_raw']})"
     return text
@@ -120,6 +126,14 @@ def _exercise(name: str) -> str:
 
 
 def lifts(exercise: str | None = None) -> str:
+    text = _lifts(exercise)
+    problem = lift_log.problem()
+    if problem:
+        text += f"\n{problem}. Tell the user, since workouts logged there may be missing."
+    return text
+
+
+def _lifts(exercise: str | None) -> str:
     listed = workout_import.list_exercises()
     if not listed:
         return "No lifting has been logged yet."
@@ -141,19 +155,14 @@ def lifts(exercise: str | None = None) -> str:
         return text
 
     # Nothing named: the last few gym days, then every personal best.
-    with core._connect() as conn:
-        rows = conn.execute(
-            """
-            SELECT s.workout_date, s.exercise, w.session_name AS session
-            FROM lift_sets s LEFT JOIN workouts w ON w.id = s.workout_id
-            WHERE s.workout_date IN (SELECT DISTINCT workout_date FROM lift_sets ORDER BY 1 DESC LIMIT 3)
-            ORDER BY s.workout_date DESC, w.session_name, s.position
-            """
-        ).fetchall()
-        bests = workout_charts.personal_bests(conn)
-    days: dict[date, dict] = {}
-    for row in rows:
-        day = days.setdefault(row["workout_date"], {"sessions": {}, "exercises": {}})
+    log = lift_log.read()
+    latest = sorted({r["workout_date"] for r in log.sets}, reverse=True)[:3]
+    bests = workout_charts.personal_bests(log)
+    days: dict[date, dict] = {on: {"sessions": {}, "exercises": {}} for on in latest}
+    for row in log.sets:
+        day = days.get(row["workout_date"])
+        if day is None:
+            continue
         if row["session"]:
             day["sessions"][row["session"]] = None
         day["exercises"][row["exercise"]] = None
@@ -256,8 +265,9 @@ def mentions(text: str) -> bool:
         words = _words(name)
         return bool(words) and sum(any(_same(w, s) for s in said) for w in words) >= min(2, len(words))
 
-    # Otrera is only asked when no exercise matches.
-    return (any(named(e["name"]) for e in workout_import.list_exercises())
+    # Otrera is only asked when no exercise in Naradi's own records matches.
+    return (any(named(e["name"]) for e in workout_import.list_exercises(otrera=False))
+            or any(named(name) for name in otrera_lifts.names())
             or any(named(name) for name in activities.names()))
 
 

@@ -6,14 +6,16 @@ kept verbatim in workout_pastes, including ones whose entries were later
 replaced.
 
 Pasted lifts are refused for a date that already has lifts from the
-spreadsheet (app/workout_import.py), which would count them twice."""
+spreadsheet (app/workout_import.py), which would count them twice.
+
+What is shown also takes in Otrera's lifts (app/lifts.py)."""
 
 from datetime import date
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app import activities, workout_parser
+from app import activities, lifts, workout_parser
 from app.planner import core
 
 router = APIRouter()
@@ -93,29 +95,20 @@ def save(text: str) -> dict:
     return {**result, "saved": True, "notice": _notice(result)}
 
 
-def history(start: date | None = None, end: date | None = None, logged: list[dict] = ()) -> list[dict]:
-    """Saved days, newest first, one entry per set and per activity. `logged`
-    is the activities to show beside the lifting (activities.read)."""
-    def where(column):
-        return (f"WHERE (%(start)s::date IS NULL OR {column} >= %(start)s) "
-                f"AND (%(end)s::date IS NULL OR {column} <= %(end)s)")
+# What a day shows of each set.
+_SET_FIELDS = (
+    "session", "program", "exercise", "bodyweight", "weight", "unit", "reps", "set_type", "target", "per_side",
+    "base_weight", "base_kind", "myo", "superset", "note", "myo_raw", "full_reps", "rest_pause_reps",
+    "partial_reps", "seconds",
+)
 
-    params = {"start": start, "end": end}
-    with core._connect() as conn:
-        sets = conn.execute(
-            f"""
-            SELECT s.workout_date, w.session_name AS session, p.name AS program, s.exercise, s.bodyweight,
-                   s.weight::float8 AS weight, s.weight_unit AS unit, s.reps, s.set_type, s.target,
-                   s.per_side::float8 AS per_side, s.base_weight::float8 AS base_weight, s.base_kind,
-                   s.myo, s.superset, s.note,
-                   s.myo_raw, s.full_reps, s.rest_pause_reps, s.partial_reps
-            FROM lift_sets s
-            LEFT JOIN workouts w ON w.id = s.workout_id
-            LEFT JOIN workout_programs p ON p.id = w.program_id
-            {where("s.workout_date")} ORDER BY s.workout_date, w.session_name, s.position
-            """,
-            params,
-        ).fetchall()
+
+def history(start: date | None = None, end: date | None = None, logged: list[dict] = ()) -> tuple[list[dict], str | None]:
+    """(days, why Otrera's lifts are missing or None). Days are newest first,
+    one entry per set and per activity. `logged` is the activities to show
+    beside the lifting (activities.read)."""
+    log = lifts.read(start, end)
+    sets = [{"workout_date": r["workout_date"], **{f: r[f] for f in _SET_FIELDS if f in r}} for r in log.sets]
     others = [{**row, "workout_date": row["activity_date"]} for row in logged]
     for row in others:
         del row["activity_date"]
@@ -132,7 +125,7 @@ def history(start: date | None = None, end: date | None = None, logged: list[dic
             if item["weight"] is not None:
                 volume[item["unit"]] = round(volume.get(item["unit"], 0) + item["weight"] * item["reps"], 2)
         day["volume"] = volume
-    return [days[day] for day in sorted(days, reverse=True)]
+    return [days[day] for day in sorted(days, reverse=True)], log.problem
 
 
 @router.post("/workouts/preview")
@@ -151,7 +144,8 @@ def post_workout(request: WorkoutPasteRequest):
 @router.get("/workouts")
 def get_workouts(start: date | None = None, end: date | None = None):
     logged, problem = activities.read(start, end)
-    return {"days": history(start, end, logged), "activities_error": problem}
+    days, lifts_error = history(start, end, logged)
+    return {"days": days, "lifts_error": lifts_error, "activities_error": problem}
 
 
 def init_tables(conn) -> None:

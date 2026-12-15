@@ -3,7 +3,7 @@ worked out here, in code."""
 
 from datetime import date, timedelta
 
-from app import activities, chores, daily_log, workout_charts, workout_import
+from app import activities, chores, daily_log, lifts, workout_import
 from app.planner import core
 from app.config import APP_TIMEZONE
 
@@ -26,28 +26,18 @@ def _activities(rows: list[dict]) -> list[dict]:
     ]
 
 
-def _new_bests(conn, start: date, end: date) -> list[dict]:
+def _new_bests(log: lifts.Log, start: date, end: date) -> list[dict]:
     """Exercises whose best set this week beats everything before it. A first
     ever session isn't a record."""
-    aliases = {
-        row["alias_key"]: row["canonical"]
-        for row in conn.execute("SELECT alias_key, canonical FROM exercise_aliases").fetchall()
-    }
-    rows = conn.execute(
-        """
-        SELECT exercise, workout_date, weight::float8 AS weight, weight_unit AS unit,
-               per_side::float8 AS per_side, reps
-        FROM lift_sets WHERE workout_date <= %s ORDER BY workout_date, position
-        """,
-        (end,),
-    ).fetchall()
     grouped: dict[str, dict] = {}
-    for row in rows:
-        item = dict(row)
-        recorded = item.pop("exercise")
-        name = aliases.get(workout_import.exercise_key(recorded), recorded)
+    # Oldest day first.
+    for row in log.sets:
+        if row["workout_date"] > end:
+            continue
+        name = log.name(row["exercise"])
         group = grouped.setdefault(workout_import.exercise_key(name), {"name": name, "before": [], "week": []})
-        group["week" if item.pop("workout_date") >= start else "before"].append(item)
+        item = {f: row[f] for f in ("weight", "unit", "per_side", "reps", "seconds") if f in row}
+        group["week" if row["workout_date"] >= start else "before"].append(item)
     bests = []
     for group in grouped.values():
         if not group["before"] or not group["week"]:
@@ -60,20 +50,40 @@ def _new_bests(conn, start: date, end: date) -> list[dict]:
     return sorted(bests, key=lambda b: b["exercise"].casefold())
 
 
+def _volume(sets: list[dict]) -> int:
+    """Full load in pounds."""
+    return round(sum(
+        s["weight"] * s["reps"] * (workout_import.LB_PER_KG if s["unit"] == "kg" else 1)
+        for s in sets if s["weight"] is not None
+    ))
+
+
+def _gym_days(sets: list[dict]) -> list[dict]:
+    days: dict[date, list[dict]] = {}
+    for item in sets:
+        days.setdefault(item["workout_date"], []).append(item)
+    return [
+        {"date": on, "session": ", ".join(sorted({s["session"] for s in found if s["session"]})),
+         "sets": len(found), "volume": _volume(found)}
+        for on, found in sorted(days.items())
+    ]
+
+
 def week_facts(week_start: date) -> dict:
     """`week_start` is a Sunday (weeks run Sunday to Saturday here). "Slipping" is as things stand today."""
     today = core._today()
     end = week_start + timedelta(days=6)
     previous = week_start - timedelta(weeks=1)
     next_start, next_end = end + timedelta(days=1), end + timedelta(days=7)
+    log = lifts.read(end=end)
+    gym = _gym_days([s for s in log.sets if s["workout_date"] >= week_start])
+    before = [s for s in log.sets if previous <= s["workout_date"] < week_start]
+    previous_gym_days = len({s["workout_date"] for s in before})
+    previous_volume = _volume(before)
     with core._connect() as conn:
         def rows(query, **params):
             return [dict(r) for r in conn.execute(query, {"tz": APP_TIMEZONE, **params}).fetchall()]
 
-        previous_gym_days = rows(
-            "SELECT count(DISTINCT workout_date) AS n FROM lift_sets WHERE workout_date BETWEEN %(p)s AND %(a)s::date - 1",
-            a=week_start, p=previous,
-        )[0]["n"]
         tasks_done = rows(
             """SELECT title FROM tasks WHERE status = 'done'
                AND (completed_at AT TIME ZONE %(tz)s)::date BETWEEN %(a)s AND %(b)s ORDER BY completed_at""",
@@ -92,21 +102,6 @@ def week_facts(week_start: date) -> dict:
                GROUP BY h.id, h.name ORDER BY lower(h.name)""",
             a=week_start, b=end, p=previous,
         )
-        gym = rows(
-            """SELECT s.workout_date AS date, coalesce(string_agg(DISTINCT w.session_name, ', '), '') AS session,
-                      count(*) AS sets,
-                      round(coalesce(sum(s.weight * s.reps * CASE WHEN s.weight_unit = 'kg' THEN %(kg)s ELSE 1 END), 0))::int
-                          AS volume
-               FROM lift_sets s LEFT JOIN workouts w ON w.id = s.workout_id
-               WHERE s.workout_date BETWEEN %(a)s AND %(b)s GROUP BY s.workout_date ORDER BY s.workout_date""",
-            a=week_start, b=end, kg=workout_import.LB_PER_KG,
-        )
-        previous_volume = rows(
-            """SELECT round(coalesce(sum(weight * reps * CASE WHEN weight_unit = 'kg' THEN %(kg)s ELSE 1 END), 0))::int
-                      AS volume
-               FROM lift_sets WHERE workout_date BETWEEN %(p)s AND %(a)s::date - 1""",
-            a=week_start, p=previous, kg=workout_import.LB_PER_KG,
-        )[0]["volume"]
         chores_done = rows(
             """SELECT c.name, l.done_date AS date FROM chore_logs l JOIN chores c ON c.id = l.chore_id
                WHERE l.done_date BETWEEN %(a)s AND %(b)s ORDER BY l.done_date, lower(c.name)""",
@@ -130,8 +125,8 @@ def week_facts(week_start: date) -> dict:
                ORDER BY date, title""",
             a=next_start, b=next_end,
         )
-        bests = _new_bests(conn, week_start, end)
         logged_days = daily_log.between(conn, previous, end)
+    bests = _new_bests(log, week_start, end)
     logged, activities_error = activities.read(week_start, end)
 
     for group in (gym, chores_done, overdue_todos, overdue_tasks, upcoming):
@@ -150,6 +145,7 @@ def week_facts(week_start: date) -> dict:
         "previous_volume": previous_volume,
         "previous_gym_days": previous_gym_days,
         "new_bests": bests,
+        "lifts_error": log.problem,
         "activities": _activities(logged),
         "activities_error": activities_error,
         "chores_done": chores_done,

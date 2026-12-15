@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Query
 
-from app import activities
+from app import activities, lifts
 from app.planner import core
 from app.config import APP_TIMEZONE
 
@@ -30,10 +30,6 @@ _DAILY = {
     "chores": """
         SELECT done_date AS day, count(*) AS n FROM chore_logs
         WHERE done_date BETWEEN %(start)s AND %(end)s GROUP BY 1""",
-    # A day with any lifting counts once.
-    "gym_days": """
-        SELECT DISTINCT workout_date AS day, 1 AS n FROM lift_sets
-        WHERE workout_date BETWEEN %(start)s AND %(end)s""",
 }
 
 
@@ -49,6 +45,18 @@ def weekly(conn, start: date, weeks: int) -> list[dict]:
         for row in conn.execute(query, params).fetchall():
             totals[monday_of(row["day"])][name] += float(row["n"])
     return [{"start": week.isoformat(), **{k: round(v) for k, v in values.items()}} for week, values in totals.items()]
+
+
+def _add_gym_days(per_week: list[dict], start: date) -> str | None:
+    """Fills in gym_days (a day with any lifting counts once), and returns why
+    Otrera's lifts are missing from them, if they are."""
+    log = lifts.read(start, start + timedelta(weeks=len(per_week), days=-1))
+    days = [set() for _ in per_week]
+    for row in log.sets:
+        days[(row["workout_date"] - start).days // 7].add(row["workout_date"])
+    for week, found in zip(per_week, days):
+        week["gym_days"] = len(found)
+    return log.problem
 
 
 def _add_activity_minutes(per_week: list[dict], start: date) -> str | None:
@@ -78,6 +86,7 @@ def trends(weeks: int) -> dict:
         first = conn.execute(
             "SELECT (min(completed_at) AT TIME ZONE %s)::date AS day FROM todo_completions", (APP_TIMEZONE,)
         ).fetchone()["day"]
+    lifts_error = _add_gym_days(per_week, start)
     activities_error = _add_activity_minutes(per_week, start)
     dates: dict[int, list[str]] = {}
     for row in logs:
@@ -86,6 +95,7 @@ def trends(weeks: int) -> dict:
         "start": start.isoformat(),
         "today": today.isoformat(),
         "weeks": per_week,
+        "lifts_error": lifts_error,
         "activities_error": activities_error,
         "habit_grid": {"start": grid_start.isoformat(), "weeks": HABIT_GRID_WEEKS},
         "habits": [{"id": h["id"], "name": h["name"], "dates": dates.get(h["id"], [])} for h in habits],

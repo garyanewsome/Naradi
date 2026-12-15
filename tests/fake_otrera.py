@@ -4,7 +4,7 @@ that only need some activities don't need the HTTP side."""
 from datetime import date
 from unittest import mock
 
-from app import activities
+from app import activities, otrera_lifts
 
 
 class FakeOtrera:
@@ -14,6 +14,10 @@ class FakeOtrera:
         for patcher in (
             mock.patch.object(activities, "entries", self.entries),
             mock.patch.object(activities, "_names", (0.0, [])),
+            # No lifts in Otrera, so only Naradi's own show.
+            mock.patch.object(otrera_lifts, "load", lambda: ([], {})),
+            mock.patch.object(otrera_lifts, "names", lambda: []),
+            mock.patch.object(otrera_lifts, "_cache", (0.0, [], {}, None)),
         ):
             patcher.start()
             case.addCleanup(patcher.stop)

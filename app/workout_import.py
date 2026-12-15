@@ -12,7 +12,8 @@ from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from app import workout_sheet
+from app import lifts, workout_sheet
+from app.lifts import exercise_key
 from app.planner import core
 
 router = APIRouter()
@@ -24,38 +25,34 @@ SET_COLUMNS = (
 )
 
 
-def exercise_key(name: str) -> str:
-    return " ".join(name.split()).casefold()
-
-
 def _aliases(conn) -> dict[str, str]:
     rows = conn.execute("SELECT alias_key, canonical FROM exercise_aliases").fetchall()
     return {row["alias_key"]: row["canonical"] for row in rows}
 
 
-def list_exercises() -> list[dict]:
+def list_exercises(otrera: bool = True) -> list[dict]:
     """One entry per unique exercise: capitals, spacing and linked names fold
-    together. Recorded names are never rewritten."""
-    with core._connect() as conn:
-        aliases = _aliases(conn)
-        rows = conn.execute(
-            """
-            SELECT exercise, count(*) AS sets, max(workout_date) AS last_done
-            FROM lift_sets GROUP BY exercise ORDER BY max(workout_date), exercise
-            """
-        ).fetchall()
+    together. Recorded names are never rewritten. `linked` are the variants
+    joined by hand, which can be unlinked. `otrera=False` lists only what
+    Naradi's own records hold."""
+    log = lifts.read(otrera=otrera)
     found: dict[str, dict] = {}
-    for row in rows:
-        key = exercise_key(row["exercise"])
-        name = aliases.get(key, row["exercise"])
-        entry = found.setdefault(exercise_key(name), {"name": name, "sets": 0, "last_done": None, "variants": []})
-        # Rows come oldest first, so an unlinked name shows its newest spelling.
-        if key not in aliases:
-            entry["name"] = row["exercise"]
-        entry["sets"] += row["sets"]
-        entry["last_done"] = max(filter(None, (entry["last_done"], row["last_done"].isoformat())))
-        if row["exercise"] not in entry["variants"]:
-            entry["variants"].append(row["exercise"])
+    # Sets come oldest day first.
+    for row in log.sets:
+        recorded, day = row["exercise"], row["workout_date"].isoformat()
+        name = log.name(recorded)
+        entry = found.setdefault(
+            exercise_key(name), {"name": name, "sets": 0, "last_done": None, "variants": [], "linked": []}
+        )
+        # An unlinked name shows its newest spelling.
+        if not log.fixed(recorded):
+            entry["name"] = recorded
+        entry["sets"] += 1
+        entry["last_done"] = day
+        if recorded not in entry["variants"]:
+            entry["variants"].append(recorded)
+            if exercise_key(recorded) in log.links:
+                entry["linked"].append(recorded)
     return sorted(found.values(), key=lambda e: e["name"].casefold())
 
 
@@ -66,48 +63,37 @@ def best_set(sets: list[dict]) -> dict:
     """Heaviest weight, then most reps at it; with no weights recorded, most
     reps. Ties go to the most recent. Expects newest first."""
     def rank(item):
-        weight = item["weight"]
+        weight, done = item["weight"], item["reps"] or item.get("seconds") or 0
         if weight is None:
-            return (0, 0, item["reps"])
-        return (1, weight * (LB_PER_KG if item["unit"] == "kg" else 1), item["reps"])
+            return (0, 0, done)
+        return (1, weight * (LB_PER_KG if item["unit"] == "kg" else 1), done)
 
     return max(sets, key=rank)
+
+
+_HISTORY_FIELDS = (
+    "exercise", "bodyweight", "weight", "unit", "per_side", "reps", "set_type", "target", "myo", "myo_raw", "note",
+    "seconds",
+)
 
 
 def exercise_history(name: str) -> dict | None:
     """Every set of one exercise, including linked names, newest day first.
     Returns None if nothing has been logged under it."""
-    with core._connect() as conn:
-        aliases = _aliases(conn)
-
-        def resolved(recorded):
-            return exercise_key(aliases.get(exercise_key(recorded), recorded))
-
-        wanted = resolved(name)
-        names = [
-            row["exercise"]
-            for row in conn.execute("SELECT DISTINCT exercise FROM lift_sets").fetchall()
-            if resolved(row["exercise"]) == wanted
-        ]
-        if not names:
-            return None
-        rows = conn.execute(
-            """
-            SELECT s.workout_date, w.session_name AS session, s.exercise, s.bodyweight,
-                   s.weight::float8 AS weight, s.weight_unit AS unit, s.per_side::float8 AS per_side,
-                   s.reps, s.set_type, s.target, s.myo, s.myo_raw, s.note
-            FROM lift_sets s LEFT JOIN workouts w ON w.id = s.workout_id
-            WHERE s.exercise = ANY(%s)
-            ORDER BY s.workout_date DESC, w.session_name, s.position
-            """,
-            (names,),
-        ).fetchall()
+    log = lifts.read()
+    wanted = exercise_key(log.name(name))
+    # Newest day first; a stable sort keeps each day's order.
+    rows = sorted(
+        (r for r in log.sets if exercise_key(log.name(r["exercise"])) == wanted),
+        key=lambda r: r["workout_date"], reverse=True,
+    )
+    if not rows:
+        return None
     days: list[dict] = []
     sets = []
     for row in rows:
-        item = dict(row)
-        day = item.pop("workout_date").isoformat()
-        session = item.pop("session")
+        item = {field: row[field] for field in _HISTORY_FIELDS if field in row}
+        day, session = row["workout_date"].isoformat(), row["session"]
         if not days or days[-1]["date"] != day:
             days.append({"date": day, "sessions": [], "sets": []})
         if session and session not in days[-1]["sessions"]:
@@ -245,7 +231,8 @@ def preview(data: bytes, filename: str | None, program: str | None = None) -> di
             workout.update(_compare(conn, workout))
         _sort_warnings(conn, result)
     known = set()
-    for entry in list_exercises():
+    # Only Naradi's own: the import writes to its tables, whatever Otrera has.
+    for entry in list_exercises(otrera=False):
         known.update(exercise_key(v) for v in [entry["name"], *entry["variants"]])
     with core._connect() as conn:
         known.update(_aliases(conn))
@@ -352,7 +339,7 @@ class UnlinkRequest(BaseModel):
 
 @router.get("/workouts/exercises")
 def get_exercises():
-    return {"exercises": list_exercises()}
+    return {"exercises": list_exercises(), "lifts_error": lifts.problem()}
 
 
 @router.get("/workouts/exercises/history")
