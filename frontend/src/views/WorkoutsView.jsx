@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import TopBar from '../components/TopBar.jsx';
 import AddButton from '../components/AddButton.jsx';
+import FoldCard, { CardList } from '../components/FoldCard.jsx';
+import OtreraLink from '../components/OtreraLink.jsx';
 import useIsMobile from '../hooks/useIsMobile.js';
 import { importWorkoutSheet, listExercises, listWorkouts, previewWorkoutSheet, setWarningDismissed } from '../api/index.js';
 import { minutesText, paceText } from '../lib/activities.js';
@@ -9,7 +11,7 @@ import ChartsTab from './ChartsTab.jsx';
 import DailyTab from './DailyTab.jsx';
 import ExercisesTab from './ExercisesTab.jsx';
 import TodayTab from './TodayTab.jsx';
-import { card, cardGrid, dim, longDate, number, outline, repsText, solid } from './workoutStyles.js';
+import { card, dim, longDate, number, outline, repsText, solid } from './workoutStyles.js';
 
 const TABS = [
   ['today', 'Today'],
@@ -80,25 +82,6 @@ function SetList({ sets }) {
   );
 }
 
-function Workout({ title, summary, sets, children }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div style={card}>
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        style={{ width: '100%', display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 12, background: 'transparent', border: 'none', padding: 0, color: 'var(--text)', textAlign: 'left' }}
-      >
-        <span style={{ fontSize: 14, fontWeight: 600 }}>{title}</span>
-        <span style={{ ...dim, marginLeft: 'auto', color: 'var(--accent)' }}>{summary}</span>
-      </button>
-      {children}
-      {open && <SetList sets={sets} />}
-    </div>
-  );
-}
-
 // The small switch under a tab's name: which part of the tab to show.
 function SubTabs({ options, value, onChange, isMobile }) {
   return (
@@ -112,30 +95,38 @@ function SubTabs({ options, value, onChange, isMobile }) {
   );
 }
 
+// Days with lifting. Walks and the like have their own view; here they only
+// show inside a day that also had lifting.
 function History({ days }) {
   if (days === null) return <div style={dim}>Loading…</div>;
-  if (days.length === 0) return <div style={dim}>No workouts or activities yet. They come from Otrera; lifting can also be uploaded from your spreadsheet on the Import tab.</div>;
-  return <div style={cardGrid}>{days.map((day) => {
-    const sessions = [...new Set(day.sets.map((s) => s.session).filter(Boolean))];
-    const volume = Object.entries(day.volume).map(([unit, total]) => `${number(total)} ${unit}`);
-    const parts = [day.sets.length > 0 && plural(day.sets.length, 'set'), ...volume, day.activities.length > 0 && (day.activities.length === 1 ? '1 activity' : `${day.activities.length} activities`)];
-    return (
-      <Workout key={day.date} title={[longDate(day.date), ...sessions].join(' · ')} summary={parts.filter(Boolean).join(' · ')} sets={day.sets}>
-        {day.activities.map((entry) => (
-          <div key={entry.id} style={{ ...dim, marginTop: 6 }}>
-            {[
-              entry.activity,
-              entry.distance !== null && `${number(entry.distance)} ${entry.distance_unit}`,
-              entry.duration_seconds && minutesText(entry.duration_seconds),
-              paceText(entry),
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </div>
-        ))}
-      </Workout>
-    );
-  })}</div>;
+  const lifting = days.filter((day) => day.sets.length > 0);
+  if (lifting.length === 0) return <div style={dim}>No workouts yet. They come from Otrera; older lifting can also be uploaded from your spreadsheet on the Import tab.</div>;
+  return (
+    <CardList
+      items={lifting.map((day) => {
+        const sessions = [...new Set(day.sets.map((s) => s.session).filter(Boolean))];
+        const volume = Object.entries(day.volume).map(([unit, total]) => `${number(total)} ${unit}`);
+        return (
+          <FoldCard key={day.date} title={longDate(day.date)} subtitle={sessions.join(' · ')} summary={plural(day.sets.length, 'set')}>
+            {volume.length > 0 && <div style={{ ...dim, marginTop: 8 }}>{volume.join(' · ')} in total</div>}
+            {day.activities.map((entry) => (
+              <div key={entry.id} style={{ ...dim, marginTop: 6 }}>
+                {[
+                  entry.activity,
+                  entry.distance !== null && `${number(entry.distance)} ${entry.distance_unit}`,
+                  entry.duration_seconds && minutesText(entry.duration_seconds),
+                  paceText(entry),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </div>
+            ))}
+            <SetList sets={day.sets} />
+          </FoldCard>
+        );
+      })}
+    />
+  );
 }
 
 // Sheet warnings worth checking, with the hidden ones folded away underneath.
@@ -247,13 +238,11 @@ function Import({ onImported }) {
   const [added, changed, unchanged] = [withStatus('new'), withStatus('changed'), withStatus('unchanged')];
   const writing = [...added, ...changed].sort((a, b) => b.date.localeCompare(a.date));
   const previewCard = (w) => (
-    <Workout
+    <FoldCard
       key={`${w.date}-${w.session}`}
       title={`${longDate(w.date)} · ${w.session}`}
       summary={`${plural(w.set_count, 'set')} · ${number(w.volume)} lb (${number(w.entered_volume)} as entered)`}
-      sets={w.sets}
-    >
-      {w.status !== 'unchanged' && (
+      note={w.status !== 'unchanged' && (
         <div style={{ fontSize: 12, color: 'var(--accent)', marginTop: 6 }}>
           {w.status === 'new'
             ? 'New'
@@ -261,7 +250,9 @@ function Import({ onImported }) {
           {w.changes.length > 0 && <span style={dim}> · {w.changes.join(', ')}</span>}
         </div>
       )}
-    </Workout>
+    >
+      <SetList sets={w.sets} />
+    </FoldCard>
   );
   return (
     <>
@@ -387,12 +378,17 @@ export default function WorkoutsView({ onOpenDrawer, active }) {
             <ExercisesTab exercises={exercises} onChange={setExercises} />
           </div>
 
-          {tab === 'log' && <SubTabs options={LOG_VIEWS} value={logView} onChange={setLogView} isMobile={isMobile} />}
+          {tab === 'log' && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <SubTabs options={LOG_VIEWS} value={logView} onChange={setLogView} isMobile={isMobile} />
+              <OtreraLink />
+            </div>
+          )}
           {/* The entry forms stay mounted so half-typed numbers aren't lost. */}
           <div style={{ display: tab === 'log' && logView === 'daily' ? 'block' : 'none' }}>
             <DailyTab active={active && tab === 'log' && logView === 'daily'} focus={focus} />
           </div>
-          <div style={{ display: tab === 'log' && logView === 'activity' ? 'flex' : 'none', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 760, margin: '0 auto' }}>
+          <div style={{ display: tab === 'log' && logView === 'activity' ? 'flex' : 'none', flexDirection: 'column', gap: 12 }}>
             <ActivityTab active={active && tab === 'log' && logView === 'activity'} />
           </div>
           {tab === 'log' && logView === 'workouts' && activitiesError && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{activitiesError}</div>}

@@ -5,6 +5,8 @@ export const card = { background: 'var(--panel)', border: '1px solid var(--borde
 // Cards flow into as many columns as fit (one on a phone), top-aligned so an
 // opened card doesn't stretch its neighbour.
 export const cardGrid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 420px), 1fr))', gap: 12, alignItems: 'start' };
+// The same, narrower, for folded one-line cards.
+export const compactGrid = { ...cardGrid, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))' };
 export const dim = { fontSize: 12, color: 'var(--text-dim)' };
 export const outline = { background: 'transparent', border: '1px solid var(--accent-glow)', color: 'var(--accent)', borderRadius: 8, padding: '7px 14px', fontSize: 13, fontWeight: 600 };
 export const solid = { ...outline, background: 'var(--accent)', color: 'var(--accent-text)' };
