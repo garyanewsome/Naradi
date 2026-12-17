@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { listActivities } from '../api/index.js';
+import FoldCard, { CardList } from '../components/FoldCard.jsx';
 import { parseISODate } from '../lib/dates.js';
 import { groupBy, minutesText, paceText, totalsText, weekStart } from '../lib/activities.js';
-import { card, dim, longDate, number, outline, solid } from './workoutStyles.js';
+import { dim, longDate, number, outline, solid } from './workoutStyles.js';
 
 const shortDate = (iso) => parseISODate(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
@@ -23,23 +24,15 @@ function Entry({ entry, showDate }) {
 }
 
 // A total that opens to show what's in it.
-function Group({ title, entries, children }) {
-  const [open, setOpen] = useState(false);
+function Group({ title, subtitle, entries, children }) {
   return (
-    <div style={card}>
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        style={{ width: '100%', display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 12, background: 'transparent', border: 'none', padding: 0, color: 'var(--text)', textAlign: 'left' }}
-      >
-        <span style={{ fontSize: 14, fontWeight: 600, overflowWrap: 'anywhere' }}>{title}</span>
-        <span style={{ ...dim, marginLeft: 'auto', color: 'var(--accent)' }}>{totalsText(entries)}</span>
-      </button>
-      {open && <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>{children}</div>}
-    </div>
+    <FoldCard title={title} subtitle={subtitle} summary={totalsText(entries)}>
+      <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>{children}</div>
+    </FoldCard>
   );
 }
+
+const names = (entries) => [...new Set(entries.map((e) => e.activity))].join(' · ');
 
 const VIEWS = [
   ['day', 'By day'],
@@ -73,12 +66,12 @@ export default function ActivityTab({ active }) {
   const list = (entries, showDate) => entries.map((entry) => <Entry key={entry.id} entry={entry} showDate={showDate} />);
   const days = (entries) =>
     groupBy(entries, (e) => e.date).map(([date, items]) => (
-      <Group key={date} title={longDate(date)} entries={items}>{list(items)}</Group>
+      <Group key={date} title={longDate(date)} subtitle={names(items)} entries={items}>{list(items)}</Group>
     ));
 
   return (
     <>
-      <div style={dim}>Log and edit activities in Otrera.</div>
+      <div style={dim}>Activities are read-only here; log and edit them in Otrera.</div>
       {data.entries.length === 0 && !error && <div style={dim}>No activities yet.</div>}
       {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>}
       {data.entries.length > 0 && (
@@ -90,15 +83,23 @@ export default function ActivityTab({ active }) {
           ))}
         </div>
       )}
-      {view === 'day' && days(data.entries)}
-      {view === 'week' &&
-        groupBy(data.entries, (e) => weekStart(e.date)).map(([start, items]) => (
-          <Group key={start} title={`Week of ${shortDate(start)}`} entries={items}>{days(items)}</Group>
-        ))}
-      {view === 'type' &&
-        groupBy(data.entries, (e) => e.activity).map(([name, items]) => (
-          <Group key={name} title={name} entries={items}>{list(items, true)}</Group>
-        ))}
+      {view === 'day' && <CardList key="day" items={days(data.entries)} />}
+      {view === 'week' && (
+        <CardList
+          key="week"
+          items={groupBy(data.entries, (e) => weekStart(e.date)).map(([start, items]) => (
+            <Group key={start} title={`Week of ${shortDate(start)}`} subtitle={names(items)} entries={items}>{days(items)}</Group>
+          ))}
+        />
+      )}
+      {view === 'type' && (
+        <CardList
+          key="type"
+          items={groupBy(data.entries, (e) => e.activity).map(([name, items]) => (
+            <Group key={name} title={name} entries={items}>{list(items, true)}</Group>
+          ))}
+        />
+      )}
     </>
   );
 }

@@ -27,6 +27,47 @@ const heading = { fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', textTr
 
 const column = { display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 };
 
+// The day's saved numbers and notes to read; only what has been filled in.
+function Saved({ day }) {
+  const groups = GROUPS.map(([name, fields]) => [name, fields.filter(([key]) => day[key] !== null)]).filter(([, fields]) => fields.length);
+  return (
+    <>
+      {groups.map(([name, fields]) => (
+        <div key={name}>
+          <div style={{ ...heading, marginBottom: 6 }}>{name}</div>
+          <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: 10, margin: 0 }}>
+            {fields.map(([key, label]) => (
+              <div key={key} style={{ display: 'flex', flexDirection: 'column-reverse', minWidth: 0 }}>
+                <dt style={dim}>{label}</dt>
+                <dd style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{number(day[key])}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+      {day.calories_partial && (
+        <div style={dim}>Calories are “so far”{day.calories_as_of ? ` (as of ${day.calories_as_of})` : ''}; left out of averages</div>
+      )}
+      {NOTES.filter(([key]) => day[key]).map(([key, label]) => (
+        <div key={key} style={{ fontSize: 13, overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>
+          <div style={dim}>{label}</div>
+          {day[key]}
+        </div>
+      ))}
+    </>
+  );
+}
+
+function Balance({ day }) {
+  if (day?.balance === null || day?.balance === undefined) return null;
+  return (
+    <div style={{ fontSize: 14 }}>
+      <strong style={{ color: 'var(--accent)' }}>{balanceText(day.balance)}</strong>
+      <span style={dim}> {day.calories_partial ? 'so far ' : ''}· eaten {number(day.calories_in)} minus burned {number(day.burned_total)}</span>
+    </div>
+  );
+}
+
 function dayLine(day) {
   return [
     day.weight !== null && `home ${number(day.weight)}`,
@@ -111,6 +152,9 @@ export default function DailyTab({ active, focus, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  // The saved day is shown to read until Edit (or the + button) opens the form.
+  const [editing, setEditing] = useState(false);
+  const [listed, setListed] = useState(false);
   const [all, setAll] = useState(false);
   const [importing, setImporting] = useState(false);
   const [check, setCheck] = useState(null);
@@ -148,11 +192,24 @@ export default function DailyTab({ active, focus, onSaved }) {
     setError('');
   }
 
+  // After the form has been drawn and the tab has become visible.
+  const focusForm = () => setTimeout(() => form.current?.querySelector('input[inputmode]')?.focus(), 50);
+
+  function edit() {
+    setMessage('');
+    setEditing(true);
+    focusForm();
+  }
+
+  function cancel() {
+    choose(date);
+    setEditing(false);
+  }
+
   useEffect(() => {
     if (!focus) return;
     choose(todayISO());
-    // After the tab has become visible.
-    setTimeout(() => form.current?.querySelector('input[inputmode]')?.focus(), 50);
+    edit();
   }, [focus]);
 
   const saved = data?.days.find((d) => d.date === date);
@@ -186,6 +243,7 @@ export default function DailyTab({ active, focus, onSaved }) {
       await saveDay(date, fields);
       await refresh();
       setEdits({});
+      setEditing(false);
       setMessage('Saved.');
       onSaved?.();
     } catch (err) {
@@ -218,6 +276,20 @@ export default function DailyTab({ active, focus, onSaved }) {
           <div style={{ fontSize: 15, fontWeight: 600 }}>{date === todayISO() ? 'Today' : longDate(date)}</div>
           <input type="date" aria-label="Day" value={date} max={todayISO()} onChange={(e) => e.target.value && choose(e.target.value)} style={{ ...field, width: 'auto', marginLeft: 'auto', fontSize: 14 }} />
         </div>
+        {!editing && (
+          <>
+            {saved ? <Saved day={saved} /> : <div style={dim}>Nothing logged for this day.</div>}
+            <Balance day={saved} />
+            {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              {/* Keyed apart from Save, so this click can't submit the form. */}
+              <button key="edit" type="button" onClick={edit} style={saved ? outline : solid}>{saved ? 'Edit' : 'Add numbers'}</button>
+              {message && <span role="status" style={{ fontSize: 13, color: 'var(--accent)' }}>{message}</span>}
+            </div>
+          </>
+        )}
+        {editing && (
+          <>
         {GROUPS.map(([name, fields]) => (
           <fieldset key={name} style={{ border: 'none', padding: 0, margin: 0, minWidth: 0 }}>
             <legend style={{ ...heading, padding: 0, marginBottom: 6 }}>{name}</legend>
@@ -267,18 +339,14 @@ export default function DailyTab({ active, focus, onSaved }) {
             ))}
           </div>
         </details>
-        {saved?.balance !== null && saved?.balance !== undefined && (
-          <div style={{ fontSize: 14 }}>
-            <strong style={{ color: 'var(--accent)' }}>{balanceText(saved.balance)}</strong>
-            <span style={dim}> {saved.calories_partial ? 'so far ' : ''}· eaten {number(saved.calories_in)} minus burned {number(saved.burned_total)}</span>
-          </div>
-        )}
+        <Balance day={saved} />
         {error && <div role="alert" style={{ fontSize: 13, color: '#ff6b6b' }}>{error}</div>}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button type="submit" disabled={busy || !changed} style={{ ...solid, opacity: changed ? 1 : 0.5 }}>{busy ? 'Saving…' : 'Save'}</button>
-          {changed && <button type="button" onClick={() => choose(date)} style={outline}>Undo changes</button>}
-          {message && <span role="status" style={{ fontSize: 13, color: 'var(--accent)' }}>{message}</span>}
+          <button key="save" type="submit" disabled={busy || !changed} style={{ ...solid, opacity: changed ? 1 : 0.5 }}>{busy ? 'Saving…' : 'Save'}</button>
+          <button type="button" onClick={cancel} disabled={busy} style={outline}>Cancel</button>
         </div>
+          </>
+        )}
       </form>
       </div>
 
@@ -286,6 +354,12 @@ export default function DailyTab({ active, focus, onSaved }) {
       <Weeks now={data.this_week} before={data.last_week} />
 
       {data.days.length > 0 && (
+        <button type="button" onClick={() => setListed(!listed)} aria-expanded={listed} style={{ ...outline, alignSelf: 'flex-start' }}>
+          {listed ? 'Hide logged days' : `Show logged days (${data.days.length})`}
+        </button>
+      )}
+
+      {listed && data.days.length > 0 && (
         <section style={card}>
           <h2 style={{ fontSize: 14, fontWeight: 600, margin: '0 0 4px' }}>Logged days</h2>
           {days.map((day) => (
@@ -294,6 +368,7 @@ export default function DailyTab({ active, focus, onSaved }) {
               type="button"
               onClick={() => {
                 choose(day.date);
+                setEditing(false);
                 form.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
               }}
               style={{ display: 'block', width: '100%', background: 'transparent', border: 'none', borderTop: '1px solid var(--border)', padding: '8px 0', color: 'var(--text)', textAlign: 'left' }}
