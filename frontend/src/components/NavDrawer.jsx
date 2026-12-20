@@ -1,4 +1,5 @@
 import { useNavOrder } from '../lib/navOrder.js';
+import { otreraURL } from './OtreraLink.jsx';
 
 export const ITEMS = [
   {
@@ -97,6 +98,20 @@ export const ITEMS = [
     icon: (color) => (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
         <path d="M4.5 4v8M11.5 4v8M2 6v4M14 6v4M4.5 8h7" stroke={color} strokeWidth="1.4" strokeLinecap="round" />
+      </svg>
+    ),
+  },
+  {
+    // The workout app, its own service: opens in a new tab like Library.
+    key: 'otrera',
+    color: '#c6ff3d',
+    app: true,
+    label: 'Otrera',
+    external: otreraURL,
+    icon: (color) => (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <path d="M5.6 6.2C4.3 4.7 4.5 2 8 2s3.7 2.7 2.4 4.2" stroke={color} strokeWidth="1.3" strokeLinecap="round" />
+        <circle cx="8" cy="9.8" r="4.4" stroke={color} strokeWidth="1.3" />
       </svg>
     ),
   },
@@ -212,7 +227,9 @@ const APPS_ITEM = {
 // those on the Apps page.
 export function splitItems({ order, apps }) {
   const items = arrange(ITEMS.filter((item) => !item.pinned), order);
-  const onApps = (item) => (apps ? apps.includes(item.key) : !!item.app);
+  // A view added after the choice was saved (so it's in neither list) still
+  // starts out where it belongs.
+  const onApps = (item) => (apps ? apps.includes(item.key) || (!!item.app && !order.includes(item.key)) : !!item.app);
   return { menu: items.filter((item) => !onApps(item)), apps: items.filter(onApps) };
 }
 
