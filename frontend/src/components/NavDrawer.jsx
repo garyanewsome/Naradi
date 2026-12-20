@@ -14,6 +14,7 @@ export const ITEMS = [
   },
   {
     key: 'chat',
+    color: '#2ee6ff',
     label: 'Chat',
     icon: (color) => (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -23,6 +24,7 @@ export const ITEMS = [
   },
   {
     key: 'tasks',
+    color: '#3bffa0',
     label: 'The Board',
     icon: (color) => (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -35,6 +37,7 @@ export const ITEMS = [
   },
   {
     key: 'todo',
+    color: '#b46bff',
     label: 'Todo',
     icon: (color) => (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -48,6 +51,7 @@ export const ITEMS = [
   },
   {
     key: 'notes',
+    color: '#39ff14',
     label: 'Notes',
     icon: (color) => (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -58,6 +62,8 @@ export const ITEMS = [
   },
   {
     key: 'habits',
+    color: '#ff4fc0',
+    app: true,
     label: 'Trackers',
     icon: (color) => (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -72,6 +78,8 @@ export const ITEMS = [
   },
   {
     key: 'chores',
+    color: '#8c9eff',
+    app: true,
     label: 'Chores',
     icon: (color) => (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -83,6 +91,8 @@ export const ITEMS = [
   },
   {
     key: 'workouts',
+    color: '#ff5c5c',
+    app: true,
     label: 'Fitness',
     icon: (color) => (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -92,6 +102,8 @@ export const ITEMS = [
   },
   {
     key: 'entertainment',
+    color: '#ffc247',
+    app: true,
     label: 'Entertainment',
     icon: (color) => (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -103,6 +115,8 @@ export const ITEMS = [
   },
   {
     key: 'graph',
+    color: '#b58cff',
+    app: true,
     label: 'Graph',
     icon: (color) => (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -115,6 +129,8 @@ export const ITEMS = [
   },
   {
     key: 'trends',
+    color: '#2fd4c4',
+    app: true,
     label: 'Trends',
     icon: (color) => (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -125,6 +141,8 @@ export const ITEMS = [
   },
   {
     key: 'sketch',
+    color: '#ff8a1f',
+    app: true,
     label: 'Sketch',
     icon: (color) => (
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -163,6 +181,8 @@ export const ITEMS = [
     // over Tailscale. (The .home.local ingress name only routes Naradi
     // itself, so fall back to the server's LAN address for that one.)
     key: 'library',
+    color: '#4da3ff',
+    app: true,
     label: 'Library',
     external: () => {
       const host = window.location.hostname.endsWith('.home.local') ? '192.168.1.157' : window.location.hostname;
@@ -176,6 +196,25 @@ export const ITEMS = [
     ),
   },
 ];
+
+// The Apps entry itself: always last in the menu, above Settings and System.
+const APPS_ITEM = {
+  key: 'apps',
+  label: 'Apps',
+  icon: (color) => (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill={color}>
+      {[3, 8, 13].flatMap((y) => [3, 8, 13].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.5" />))}
+    </svg>
+  ),
+};
+
+// The movable views in their saved order, split into those in the menu and
+// those on the Apps page.
+export function splitItems({ order, apps }) {
+  const items = arrange(ITEMS.filter((item) => !item.pinned), order);
+  const onApps = (item) => (apps ? apps.includes(item.key) : !!item.app);
+  return { menu: items.filter((item) => !onApps(item)), apps: items.filter(onApps) };
+}
 
 // Saved keys first, in their order; anything newer than the saved order
 // follows in its default place at the end.
@@ -206,14 +245,18 @@ function OverdueMark({ color }) {
 export default function NavDrawer({ open, activeView, onNavigate, onClose, todoAttention }) {
   // Loaded as soon as the app is, then again on each opening, so a change
   // made on another device shows up.
-  const [order] = useNavOrder(open);
+  const [layout] = useNavOrder(open);
 
   if (!open) return null;
 
-  const items = arrange(ITEMS.filter((item) => !item.pinned), order);
+  const { menu, apps } = splitItems(layout);
+  // In Apps, the menu marks Apps as where you are.
+  const inApps = apps.some((item) => item.key === activeView);
 
   const renderItem = (item) => {
-      const active = item.key === activeView;
+      const active = item.key === activeView || (item.key === 'apps' && inApps);
+      // Todo's due marks move to the Apps entry if Todo lives there.
+      const marksTodo = item.key === 'todo' || (item.key === 'apps' && apps.some((a) => a.key === 'todo'));
       const color = active ? 'var(--accent)' : '#c7c8cc';
       return (
         <button
@@ -249,7 +292,7 @@ export default function NavDrawer({ open, activeView, onNavigate, onClose, todoA
               <path d="M4.5 2.5H2.5v7h7v-2M6.5 2.5h3v3M9.5 2.5L5.5 6.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           )}
-          {item.key === 'todo' && todoAttention.overdue > 0 && (
+          {marksTodo && todoAttention.overdue > 0 && (
             <span
               title={`${todoAttention.overdue} item${todoAttention.overdue === 1 ? '' : 's'} overdue`}
               style={{ display: 'flex', marginLeft: -4 }}
@@ -257,7 +300,7 @@ export default function NavDrawer({ open, activeView, onNavigate, onClose, todoA
               <OverdueMark color="#ff6b6b" />
             </span>
           )}
-          {item.key === 'todo' && todoAttention.dueToday > 0 && (
+          {marksTodo && todoAttention.dueToday > 0 && (
             <span
               title={`${todoAttention.dueToday} item${todoAttention.dueToday === 1 ? '' : 's'} due today`}
               style={{ display: 'flex', marginLeft: todoAttention.overdue > 0 ? -6 : -4 }}
@@ -298,7 +341,8 @@ export default function NavDrawer({ open, activeView, onNavigate, onClose, todoA
           Views
         </div>
         {ITEMS.filter((item) => item.pinned === 'top').map(renderItem)}
-        {items.map(renderItem)}
+        {menu.map(renderItem)}
+        {apps.length > 0 && renderItem(APPS_ITEM)}
 
         {/* Pinned to the bottom, like a settings link: marginTop:auto pushes
             it to the end of the drawer, below a thin divider. */}

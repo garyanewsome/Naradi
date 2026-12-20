@@ -26,6 +26,13 @@
   --accent-wash: rgba(77, 163, 255, 0.1);
 }
 
+[data-view="apps"] {
+  --accent: #e8f1ff;
+  --accent-text: #0d1220;
+  --accent-glow: rgba(232, 241, 255, 0.35);
+  --accent-wash: rgba(232, 241, 255, 0.09);
+}
+
 [data-view="chat"] {
   --accent: #2ee6ff;
   --accent-text: #04222b;

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { getNavOrder, saveNavOrder } from '../api/index.js';
+import { getNavOrder, saveNavApps, saveNavOrder } from '../api/index.js';
 
-// The menu order lives on the server. A copy is kept in this browser so the
+// The menu layout ({order, apps}) lives on the server. `apps` lists the views
+// on the Apps page, null meaning the default choice.
+// A copy is kept in this browser so the
 // menu is already right after a refresh, instead of drawing the default order
 // and then shifting once the request comes back.
 const CACHE_KEY = 'naradi:navOrder';
@@ -10,18 +12,21 @@ const CHANGED = 'naradi:nav-order';
 function readCache() {
   try {
     const saved = JSON.parse(localStorage.getItem(CACHE_KEY));
-    return Array.isArray(saved) ? saved : [];
+    // A browser from before the Apps page cached just the order.
+    if (Array.isArray(saved)) return { order: saved, apps: null };
+    if (Array.isArray(saved?.order)) return saved;
   } catch {
-    return [];
+    // Nothing readable: fall through to the defaults.
   }
+  return { order: [], apps: null };
 }
 
 let latest = null; // survives even when storage is blocked
 
-function publish(order) {
-  latest = order;
+function publish(layout) {
+  latest = layout;
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(order));
+    localStorage.setItem(CACHE_KEY, JSON.stringify(layout));
   } catch {
     // Private browsing: the order still applies until the page is reloaded.
   }
@@ -34,27 +39,30 @@ let changes = 0;
 
 function refresh() {
   const seen = changes;
-  return saving.then(getNavOrder).then((order) => {
+  return saving.then(getNavOrder).then(({ order, apps }) => {
     // A move made while this was in flight is newer than the answer.
-    if (seen === changes) publish(order);
+    if (seen === changes) publish({ order, apps: apps ?? null });
   });
 }
 
-export function setNavOrder(order) {
+function change(part, save) {
   changes += 1;
-  publish(order);
-  const result = saving.then(() => saveNavOrder(order));
+  publish({ ...(latest ?? readCache()), ...part });
+  const result = saving.then(save);
   saving = result.catch(() => {});
   return result;
 }
 
-// [order, loadFailed]. Fetches again whenever refreshKey changes.
+export const setNavOrder = (order) => change({ order }, () => saveNavOrder(order));
+export const setNavApps = (apps) => change({ apps }, () => saveNavApps(apps));
+
+// [{order, apps}, loadFailed]. Fetches again whenever refreshKey changes.
 export function useNavOrder(refreshKey) {
-  const [order, setOrder] = useState(() => latest ?? readCache());
+  const [layout, setLayout] = useState(() => latest ?? readCache());
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const onChange = () => setOrder(latest);
+    const onChange = () => setLayout(latest);
     window.addEventListener(CHANGED, onChange);
     return () => window.removeEventListener(CHANGED, onChange);
   }, []);
@@ -67,5 +75,5 @@ export function useNavOrder(refreshKey) {
     );
   }, [refreshKey]);
 
-  return [order, failed];
+  return [layout, failed];
 }

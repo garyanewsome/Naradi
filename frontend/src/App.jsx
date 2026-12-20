@@ -15,9 +15,10 @@ import TodoView from './views/TodoView.jsx';
 import NotesView from './views/NotesView.jsx';
 import SketchView from './views/SketchView.jsx';
 import SystemView from './views/SystemView.jsx';
+import AppsView from './views/AppsView.jsx';
 import { checkAuth, pingHealth } from './api/index.js';
 
-const VIEWS = ['today', 'chat', 'tasks', 'todo', 'notes', 'habits', 'chores', 'workouts', 'entertainment', 'graph', 'trends', 'sketch', 'settings', 'system'];
+const VIEWS = ['today', 'chat', 'tasks', 'todo', 'notes', 'habits', 'chores', 'workouts', 'entertainment', 'graph', 'trends', 'sketch', 'settings', 'system', 'apps'];
 const LAST_VIEW_KEY = 'naradi:lastView';
 
 function initialView() {
@@ -164,6 +165,10 @@ export default function App() {
       </div>
       <div style={{ display: view === 'system' ? 'contents' : 'none' }}>
         <SystemView onOpenDrawer={() => setDrawerOpen(true)} active={view === 'system'} />
+      </div>
+
+      <div style={{ display: view === 'apps' ? 'contents' : 'none' }}>
+        <AppsView onOpenDrawer={() => setDrawerOpen(true)} onNavigate={setView} active={view === 'apps'} />
       </div>
 
       <NavDrawer open={drawerOpen} activeView={view} onNavigate={setView} onClose={() => setDrawerOpen(false)} todoAttention={todoAttention} />
