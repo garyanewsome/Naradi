@@ -9,7 +9,7 @@ def _note_title(content: str) -> str:
 
 
 def add_scratch_note(content: str) -> str:
-    planner_notes.create_note_with_content(content)
+    planner_notes.create_note(content)
     return f"Saved note: \"{_note_title(content)}\"."
 
 

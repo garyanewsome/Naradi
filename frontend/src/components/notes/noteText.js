@@ -10,17 +10,7 @@ export function timeAgo(isoString) {
   return `${days}d ago`;
 }
 
-export function noteTitle(content) {
-  const firstLine = (content || '').split('\n').find((line) => line.trim());
-  return firstLine ? firstLine.trim() : 'Untitled note';
-}
-
-export function notePreview(content) {
-  const lines = (content || '').split('\n').map((l) => l.trim()).filter(Boolean);
-  return lines.slice(1).join(' ');
-}
-
-// A note is still one string whose first line is its title (the list, search
+// A note is still one string whose first line is its title (cards, search
 // and saving all rely on that) — this just edits it as two fields so the
 // title can be styled larger, which a single <textarea> can't do for one line.
 export function splitNote(content) {

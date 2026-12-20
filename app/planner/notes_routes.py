@@ -3,6 +3,8 @@ the vault needs note_export, which itself reads notes.py."""
 
 import logging
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
@@ -14,8 +16,19 @@ logger = logging.getLogger("naradi")
 router = APIRouter()
 
 
+class NoteCreateRequest(BaseModel):
+    content: str = ""
+    tags: list[str] = []
+
+
 class NoteUpdateRequest(BaseModel):
-    content: str
+    content: str | None = None
+    tags: list[str] | None = None
+
+
+class TagColorRequest(BaseModel):
+    name: str
+    color: Literal[notes.TAG_COLORS]
 
 
 class NotesOrderRequest(BaseModel):
@@ -29,12 +42,13 @@ class NoteToVaultRequest(BaseModel):
 
 @router.get("/notes")
 def get_notes():
-    return {"notes": notes.list_notes()}
+    return {"notes": notes.list_notes(), "tags": notes.list_tags()}
 
 
 @router.post("/notes")
-def post_note():
-    return notes.create_note()
+def post_note(request: NoteCreateRequest | None = None):
+    request = request or NoteCreateRequest()
+    return notes.create_note(request.content, request.tags)
 
 
 @router.put("/notes/order")
@@ -43,9 +57,15 @@ def put_notes_order(request: NotesOrderRequest):
     return {"status": "ok"}
 
 
+@router.put("/notes/tag-color")
+def put_tag_color(request: TagColorRequest):
+    notes.set_tag_color(request.name, request.color)
+    return {"status": "ok"}
+
+
 @router.patch("/notes/{note_id}")
 def patch_note(note_id: int, request: NoteUpdateRequest):
-    notes.update_note(note_id, request.content)
+    notes.update_note(note_id, request.content, request.tags)
     return {"status": "ok"}
 
 

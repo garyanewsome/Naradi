@@ -41,9 +41,14 @@ def export_note(note_id: int, folder: str | None = None, force: bool = False) ->
     if not note["content"].strip():
         raise ExportRefused("That note is empty.")
 
+    # Sticky-note tags go along as Obsidian tags on a last line.
+    content = note["content"]
+    if note.get("tags"):
+        content = f"{content.rstrip()}\n\n{' '.join('#' + tag for tag in note['tags'])}\n"
+
     response = httpx.post(
         f"{VAULT_KEEPER_URL}/write_note",
-        json={"folder": folder or DEFAULT_FOLDER, "filename": _filename(note["content"]), "content": note["content"]},
+        json={"folder": folder or DEFAULT_FOLDER, "filename": _filename(note["content"]), "content": content},
         timeout=30.0,
     )
     if response.status_code == 403:

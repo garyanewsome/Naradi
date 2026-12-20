@@ -1,8 +1,38 @@
-"""Scratch notes (the Notes page and the add_scratch_note chat tool): quick
-capture, with the first line serving as the title. Routes live in
+"""Scratch notes (the Notes page's sticky notes and the add_scratch_note chat
+tool): quick capture, with the first line serving as the title, and optional
+color-coded tags. Routes live in
 notes_routes.py, which also needs the vault export."""
 
+import re
+
 from app.planner.core import _connect
+
+# Names of the colors a tag can have; the page decides what each one looks like.
+TAG_COLORS = ("red", "orange", "yellow", "green", "teal", "blue", "purple", "pink")
+
+
+def clean_tags(tags: list[str]) -> list[str]:
+    """Lowercase, no '#', spaces turned to '-' (so each is also a valid Obsidian
+    tag), no blanks or repeats, order kept: the first tag colors the card."""
+    cleaned = []
+    for tag in tags:
+        name = re.sub(r"[^\w/-]+", "-", tag.strip().lower()).strip("-/")[:30]
+        if name and name not in cleaned:
+            cleaned.append(name)
+    return cleaned
+
+
+def _remember_colors(conn, tags: list[str]) -> None:
+    # A tag gets its color the first time it's used: the one fewest tags have.
+    for name in tags:
+        counts = {color: 0 for color in TAG_COLORS}
+        for row in conn.execute("SELECT color, count(*) AS n FROM note_tags GROUP BY color").fetchall():
+            if row["color"] in counts:
+                counts[row["color"]] = row["n"]
+        conn.execute(
+            "INSERT INTO note_tags (name, color) VALUES (%s, %s) ON CONFLICT (name) DO NOTHING",
+            (name, min(TAG_COLORS, key=counts.__getitem__)),
+        )
 
 
 def init_tables(conn) -> None:
@@ -51,13 +81,17 @@ def init_tables(conn) -> None:
         WHERE notes.id = sub.id AND notes.position IS NULL
         """
     )
+    # Sticky-note tags. A tag's color lives apart from the notes, so it's the
+    # same everywhere and survives the tag's last note being deleted.
+    conn.execute("ALTER TABLE notes ADD COLUMN IF NOT EXISTS tags TEXT[] NOT NULL DEFAULT '{}'")
+    conn.execute("CREATE TABLE IF NOT EXISTS note_tags (name TEXT PRIMARY KEY, color TEXT NOT NULL)")
 
 
 def list_notes() -> list[dict]:
     with _connect() as conn:
         rows = conn.execute(
             """
-            SELECT n.id, n.content, n.created_at, n.updated_at, e.vault_path
+            SELECT n.id, n.content, n.tags, n.created_at, n.updated_at, e.vault_path
             FROM notes n LEFT JOIN note_vault_exports e ON e.note_id = n.id
             ORDER BY n.position, n.id DESC
             """
@@ -69,11 +103,29 @@ def list_notes() -> list[dict]:
 _TOP_POSITION = "COALESCE((SELECT MIN(position) FROM notes) - 1, 0)"
 
 
-def create_note() -> dict:
+def list_tags() -> list[dict]:
+    """The tags that are on at least one note, with their colors."""
     with _connect() as conn:
+        rows = conn.execute(
+            "SELECT name, color FROM note_tags t "
+            "WHERE EXISTS (SELECT 1 FROM notes n WHERE t.name = ANY(n.tags)) ORDER BY name"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def set_tag_color(name: str, color: str) -> None:
+    with _connect() as conn:
+        conn.execute("UPDATE note_tags SET color = %s WHERE name = %s", (color, name))
+
+
+def create_note(content: str = "", tags: list[str] | None = None) -> dict:
+    tags = clean_tags(tags or [])
+    with _connect() as conn:
+        _remember_colors(conn, tags)
         row = conn.execute(
-            f"INSERT INTO notes (position) VALUES ({_TOP_POSITION}) "
-            "RETURNING id, content, created_at, updated_at"
+            f"INSERT INTO notes (content, tags, position) VALUES (%s, %s, {_TOP_POSITION}) "
+            "RETURNING id, content, tags, created_at, updated_at",
+            (content, tags),
         ).fetchone()
     return dict(row)
 
@@ -91,20 +143,6 @@ def reorder_notes(ids: list[int]) -> None:
             """,
             (ids,),
         )
-
-
-def create_note_with_content(content: str) -> dict:
-    # Separate from create_note() (always blank, for the "+ New note" UI
-    # flow that then autosaves as you type) — the add_scratch_note chat
-    # tool has the content up front, so it should land in one insert, not
-    # a blank note immediately followed by an update.
-    with _connect() as conn:
-        row = conn.execute(
-            f"INSERT INTO notes (content, position) VALUES (%s, {_TOP_POSITION}) "
-            "RETURNING id, content, created_at, updated_at",
-            (content,),
-        ).fetchone()
-    return dict(row)
 
 
 def search_notes_content(query: str, limit: int = 5) -> list[dict]:
@@ -125,19 +163,26 @@ def list_recent_notes(limit: int = 10) -> list[dict]:
     return [dict(row) for row in rows]
 
 
-def update_note(note_id: int, content: str) -> None:
+def update_note(note_id: int, content: str | None = None, tags: list[str] | None = None) -> None:
+    # Only what's given changes. Retagging isn't an edit, so it leaves
+    # updated_at (the "edited 5m ago" line) alone.
     with _connect() as conn:
-        conn.execute(
-            "UPDATE notes SET content = %s, updated_at = now() WHERE id = %s",
-            (content, note_id),
-        )
+        if content is not None:
+            conn.execute(
+                "UPDATE notes SET content = %s, updated_at = now() WHERE id = %s",
+                (content, note_id),
+            )
+        if tags is not None:
+            tags = clean_tags(tags)
+            _remember_colors(conn, tags)
+            conn.execute("UPDATE notes SET tags = %s WHERE id = %s", (tags, note_id))
 
 
 def get_note(note_id: int) -> dict | None:
     with _connect() as conn:
         row = conn.execute(
             """
-            SELECT n.id, n.content, e.vault_path
+            SELECT n.id, n.content, n.tags, e.vault_path
             FROM notes n LEFT JOIN note_vault_exports e ON e.note_id = n.id
             WHERE n.id = %s
             """,

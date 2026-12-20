@@ -3,12 +3,17 @@ import { apiFetch } from './http';
 
 export async function listNotes() {
   const res = await apiFetch('/notes');
-  const data = await res.json();
-  return data.notes;
+  if (!res.ok) throw new Error(`Loading notes failed (${res.status})`);
+  return res.json(); // { notes, tags: [{name, color}] }
 }
 
-export async function createNote() {
-  const res = await apiFetch('/notes', { method: 'POST' });
+export async function createNote(content, tags) {
+  const res = await apiFetch('/notes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content, tags }),
+  });
+  if (!res.ok) throw new Error(`Couldn't add the note (${res.status})`);
   return res.json();
 }
 
@@ -25,13 +30,24 @@ export async function reorderNotes(ids) {
 // keepalive lets the request outlive the page — used when flushing a pending
 // edit as the tab is being hidden or closed, where a normal fetch can be
 // cancelled with the last few typed words still unsent.
-export async function updateNote(noteId, content, { keepalive = false } = {}) {
-  await apiFetch(`/notes/${noteId}`, {
+// `changes` is {content}, {tags} or both.
+export async function updateNote(noteId, changes, { keepalive = false } = {}) {
+  const res = await apiFetch(`/notes/${noteId}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content }),
+    body: JSON.stringify(changes),
     keepalive,
   });
+  if (!res.ok) throw new Error(`Save failed (${res.status})`);
+}
+
+export async function setTagColor(name, color) {
+  const res = await apiFetch('/notes/tag-color', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, color }),
+  });
+  if (!res.ok) throw new Error(`Couldn't change the color (${res.status})`);
 }
 
 // Copies a scratch note into the Obsidian vault (the scratch note stays).

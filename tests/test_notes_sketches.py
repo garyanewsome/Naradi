@@ -34,6 +34,7 @@ class DbTests(unittest.TestCase):
         core.init_planner_db()
         with core._connect() as conn:
             conn.execute("DELETE FROM notes")
+            conn.execute("DELETE FROM note_tags")
             conn.execute("DELETE FROM sketches")
         app = FastAPI()
         app.include_router(notes_routes.router)
@@ -41,9 +42,9 @@ class DbTests(unittest.TestCase):
         self.client = TestClient(app)
 
     def test_notes_new_ones_go_on_top_and_reorder_sticks(self):
-        first = notes.create_note_with_content("first note")
+        first = notes.create_note("first note")
         second = notes.create_note()
-        third = notes.create_note_with_content("third note")
+        third = notes.create_note("third note")
         self.assertEqual([n["id"] for n in notes.list_notes()], [third["id"], second["id"], first["id"]])
         notes.reorder_notes([first["id"], third["id"], second["id"]])
         self.assertEqual([n["id"] for n in notes.list_notes()], [first["id"], third["id"], second["id"]])
@@ -59,7 +60,7 @@ class DbTests(unittest.TestCase):
         self.assertIsNone(notes.get_note(note["id"]))
 
     def test_export_record_shows_on_the_note_and_goes_with_it(self):
-        note = notes.create_note_with_content("keep me")
+        note = notes.create_note("keep me")
         self.assertIsNone(notes.get_note(note["id"])["vault_path"])
         notes.record_note_export(note["id"], "01 Naradi/Imported/keep me.md")
         notes.record_note_export(note["id"], "01 Naradi/Imported/again.md")
@@ -74,7 +75,36 @@ class DbTests(unittest.TestCase):
         self.assertEqual(self.client.get("/notes").json()["notes"][0]["content"], "hello")
         self.assertEqual(self.client.put("/notes/order", json={"ids": [note["id"]]}).json(), {"status": "ok"})
         self.assertEqual(self.client.delete(f"/notes/{note['id']}").json(), {"status": "ok"})
-        self.assertEqual(self.client.get("/notes").json(), {"notes": []})
+        self.assertEqual(self.client.get("/notes").json(), {"notes": [], "tags": []})
+
+    def test_tags_are_tidied_colored_and_kept(self):
+        note = self.client.post("/notes", json={"content": "a riff", "tags": ["#Riff", "drop D", "riff", " "]}).json()
+        self.assertEqual(note["tags"], ["riff", "drop-d"])
+        tags = self.client.get("/notes").json()["tags"]
+        self.assertEqual([t["name"] for t in tags], ["drop-d", "riff"])
+        self.assertNotEqual(tags[0]["color"], tags[1]["color"])
+
+        # Changing only the tags leaves the text and its edited time alone.
+        self.client.patch(f"/notes/{note['id']}", json={"tags": ["riff", "idea"]})
+        saved = self.client.get("/notes").json()["notes"][0]
+        self.assertEqual((saved["content"], saved["tags"]), ("a riff", ["riff", "idea"]))
+        self.assertEqual(saved["updated_at"], note["updated_at"])
+
+        # A chosen color sticks, even after the tag's last note goes.
+        self.assertEqual(self.client.put("/notes/tag-color", json={"name": "riff", "color": "pink"}).status_code, 200)
+        self.assertEqual(self.client.put("/notes/tag-color", json={"name": "riff", "color": "beige"}).status_code, 422)
+        self.client.delete(f"/notes/{note['id']}")
+        self.assertEqual(self.client.get("/notes").json()["tags"], [])
+        self.client.post("/notes", json={"content": "again", "tags": ["riff"]})
+        self.assertEqual(self.client.get("/notes").json()["tags"], [{"name": "riff", "color": "pink"}])
+
+    def test_export_carries_tags_into_the_vault(self):
+        note = notes.create_note("hook idea", ["riff", "idea"])
+        response = mock.Mock(status_code=200)
+        response.json.return_value = {"note_path": "x.md"}
+        with mock.patch.object(note_export.httpx, "post", return_value=response) as post:
+            note_export.export_note(note["id"])
+        self.assertEqual(post.call_args.kwargs["json"]["content"], "hook idea\n\n#riff #idea\n")
 
     def test_sketches_crud_and_routes(self):
         sketch = self.client.post("/sketches", json={"width": 800, "height": 600}).json()
