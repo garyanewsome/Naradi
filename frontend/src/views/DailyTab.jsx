@@ -7,20 +7,15 @@ import { balanceText, macroText } from '../lib/daily.js';
 import { cardGrid, card, dim, longDate, number, outline, solid } from './workoutStyles.js';
 
 const GROUPS = [
-  ['Weigh-in', [['weight', 'Home (lb)'], ['weight_pf', 'PF (lb)']]],
   ['Burned', [['burned_total', 'Total calories'], ['burned_active', 'Active calories']]],
   ['Eaten', [['calories_in', 'Calories'], ['carbs_g', 'Carbs (g)'], ['fat_g', 'Fat (g)'], ['protein_g', 'Protein (g)']]],
 ];
 const NOTES = [
-  ['weight_note', 'Home weigh-in note'], ['weight_pf_note', 'PF weigh-in note'], ['body_note', 'Body update'],
+  ['body_note', 'Body update'],
   ['gym_session', 'Gym session'], ['gym_note', 'Focus, feel, notes'],
 ];
 const TEXT_KEYS = NOTES.map(([key]) => key);
 const CALORIE_KEYS = ['burned_total', 'burned_active', 'calories_in', 'carbs_g', 'fat_g', 'protein_g'];
-// Weigh-ins are shown here but entered in Otrera.
-const EDITABLE = GROUPS.slice(1);
-const EDITABLE_NOTES = NOTES.filter(([key]) => !key.startsWith('weight'));
-// Weight isn't averaged by the week: the Trends tab shows its smoothed trend.
 const AVERAGES = [
   ['calories_in', 'Eaten'], ['burned_total', 'Burned'], ['burned_active', 'Active'],
   ['balance', 'Balance'], ['carbs_g', 'Carbs (g)'], ['fat_g', 'Fat (g)'], ['protein_g', 'Protein (g)'],
@@ -73,8 +68,6 @@ function Balance({ day }) {
 
 function dayLine(day) {
   return [
-    day.weight !== null && `home ${number(day.weight)}`,
-    day.weight_pf !== null && `PF ${number(day.weight_pf)}`,
     day.calories_in !== null && `in ${number(day.calories_in)}`,
     day.burned_total !== null && `out ${number(day.burned_total)}`,
     day.balance !== null && balanceText(day.balance),
@@ -89,7 +82,6 @@ function dayLine(day) {
 
 // This week's averages beside last week's, each over the days that have it.
 function Weeks({ now, before }) {
-  if (now.days === 0 && before.days === 0) return null;
   const shown = (week, key) => {
     const value = week.average[key];
     if (value === null) return '—';
@@ -97,6 +89,7 @@ function Weeks({ now, before }) {
     return `${text} (${week.counts[key]}d)`;
   };
   const rows = AVERAGES.filter(([key]) => now.average[key] !== null || before.average[key] !== null).map(([key, name]) => [name, shown(now, key), shown(before, key)]);
+  if (rows.length === 0) return null;
   return (
     <section style={{ ...card, display: 'flex', flexDirection: 'column', gap: 6 }}>
       <h2 style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>Daily averages</h2>
@@ -215,7 +208,9 @@ export default function DailyTab({ active, focus, onSaved }) {
     edit();
   }, [focus]);
 
-  const saved = data?.days.find((d) => d.date === date);
+  // A day with only a weigh-in (from Otrera) has nothing to show here.
+  const logged = data?.days.filter((d) => [...CALORIE_KEYS, ...TEXT_KEYS].some((key) => d[key] !== null)) ?? [];
+  const saved = logged.find((d) => d.date === date);
   const value = (key) => edits[key] ?? saved?.[key] ?? '';
   const changed = Object.keys(edits).length > 0;
   const hasCalories = CALORIE_KEYS.some((key) => String(value(key)) !== '');
@@ -256,7 +251,7 @@ export default function DailyTab({ active, focus, onSaved }) {
   }
 
   if (data === null) return <div style={dim}>{error || 'Loading…'}</div>;
-  const days = all ? data.days : data.days.slice(0, 14);
+  const days = all ? logged : logged.slice(0, 14);
 
   return (
     <div style={{ ...cardGrid, gap: 16 }}>
@@ -273,7 +268,6 @@ export default function DailyTab({ active, focus, onSaved }) {
         <button type="button" onClick={() => setImporting(true)} style={{ ...outline, alignSelf: 'flex-start' }}>Import from daily note</button>
       )}
       {!importing && <NoteCheck check={check} onAgain={checkNotes} />}
-      {data.weight_problem && <div role="status" style={{ fontSize: 13, color: '#ffb020' }}>{data.weight_problem}</div>}
 
       <form ref={form} onSubmit={submit} style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
@@ -294,8 +288,7 @@ export default function DailyTab({ active, focus, onSaved }) {
         )}
         {editing && (
           <>
-        <div style={dim}>Weigh-ins are logged in Otrera.</div>
-        {EDITABLE.map(([name, fields]) => (
+        {GROUPS.map(([name, fields]) => (
           <fieldset key={name} style={{ border: 'none', padding: 0, margin: 0, minWidth: 0 }}>
             <legend style={{ ...heading, padding: 0, marginBottom: 6 }}>{name}</legend>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 10 }}>
@@ -324,9 +317,9 @@ export default function DailyTab({ active, focus, onSaved }) {
           </label>
         )}
         <details key={date}>
-          <summary style={{ ...dim, cursor: 'pointer' }}>Notes{EDITABLE_NOTES.map(([key]) => key).some((key) => saved?.[key]) ? ' (saved)' : ''}</summary>
+          <summary style={{ ...dim, cursor: 'pointer' }}>Notes{NOTES.map(([key]) => key).some((key) => saved?.[key]) ? ' (saved)' : ''}</summary>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
-            {EDITABLE_NOTES.map(([key, label]) => (
+            {NOTES.map(([key, label]) => (
               <label key={key} style={{ ...dim, display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {label}
                 <textarea
@@ -358,13 +351,13 @@ export default function DailyTab({ active, focus, onSaved }) {
       <div style={column}>
       <Weeks now={data.this_week} before={data.last_week} />
 
-      {data.days.length > 0 && (
+      {logged.length > 0 && (
         <button type="button" onClick={() => setListed(!listed)} aria-expanded={listed} style={{ ...outline, alignSelf: 'flex-start' }}>
-          {listed ? 'Hide logged days' : `Show logged days (${data.days.length})`}
+          {listed ? 'Hide logged days' : `Show logged days (${logged.length})`}
         </button>
       )}
 
-      {listed && data.days.length > 0 && (
+      {listed && logged.length > 0 && (
         <section style={card}>
           <h2 style={{ fontSize: 14, fontWeight: 600, margin: '0 0 4px' }}>Logged days</h2>
           {days.map((day) => (
@@ -384,9 +377,9 @@ export default function DailyTab({ active, focus, onSaved }) {
               <div style={dim}>{dayLine(day)}</div>
             </button>
           ))}
-          {data.days.length > 14 && (
+          {logged.length > 14 && (
             <button type="button" onClick={() => setAll(!all)} style={{ ...outline, marginTop: 8, padding: '5px 12px', fontSize: 12 }}>
-              {all ? 'Show fewer' : `Show all ${data.days.length}`}
+              {all ? 'Show fewer' : `Show all ${logged.length}`}
             </button>
           )}
         </section>

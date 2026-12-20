@@ -18,7 +18,6 @@ _REPORT = re.compile(
     r"went (for a|to the) (walk|run|gym))\b",
     re.IGNORECASE,
 )
-_LIFTING = re.compile(r"lift|bench|squat|worked out|gym", re.IGNORECASE)
 
 
 def report_note(text: str) -> str | None:
@@ -26,14 +25,9 @@ def report_note(text: str) -> str | None:
     report = _REPORT.search(text)
     if not report or "?" in text:
         return None
-    how = (
-        "they log it in Otrera, the workout app, or upload the workout spreadsheet on the Fitness page"
-        if _LIFTING.search(report.group(0))
-        else "they log it in Otrera, the workout app"
-    )
     return (
         "The user is telling you about exercise they did. You cannot record workouts or activities from chat: "
-        f"never say you noted, logged or saved it. Say you couldn't save it and that {how} (a habit tool may "
+        f"never say you noted, logged or saved it. Say you couldn't save it and that they log it in Otrera, the workout app (a habit tool may "
         "still be used if they track it as a habit)."
     )
 

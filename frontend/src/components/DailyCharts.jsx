@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { dailyLog } from '../api/index.js';
 import { balanceText } from '../lib/daily.js';
 import { Line, PairLine } from './Charts.jsx';
-import { number, outline, solid } from '../views/workoutStyles.js';
+import { dim, number, outline, solid } from '../views/workoutStyles.js';
 
 const MACROS = [
   ['carbs_g', 'Carbs'],
@@ -10,7 +10,7 @@ const MACROS = [
   ['protein_g', 'Protein'],
 ];
 
-// Weight, calories and macros over the Charts tab's range.
+// Calories and macros over the chosen range.
 export default function DailyCharts({ active, weeks }) {
   const [data, setData] = useState(null);
   const [macro, setMacro] = useState('protein_g');
@@ -26,19 +26,12 @@ export default function DailyCharts({ active, weeks }) {
     };
   }, [active, weeks]);
 
-  if (!data || data.days.length === 0) return null;
+  if (!data) return null;
+
   const oldest = [...data.days].reverse();
   // Unfinished days would show as false dips.
   const finished = oldest.filter((d) => !d.calories_partial);
   const series = (key, unit) => finished.filter((d) => d[key] !== null).map((d) => ({ date: d.date, value: d[key], detail: `${number(d[key])} ${unit}` }));
-  const weights = oldest
-    .filter((d) => d.weight !== null || d.weight_pf !== null)
-    .map((d) => ({
-      date: d.date,
-      a: d.weight,
-      b: d.weight_pf,
-      detail: [d.weight !== null && `home ${number(d.weight)} lb`, d.weight_pf !== null && `PF ${number(d.weight_pf)} lb`].filter(Boolean).join(' · '),
-    }));
   const calories = finished
     .filter((d) => d.calories_in !== null || d.burned_total !== null)
     .map((d) => ({
@@ -53,13 +46,10 @@ export default function DailyCharts({ active, weeks }) {
   // Starts at the first number, so a new log isn't squeezed against the edge.
   const range = (points) => ({ start: points[0]?.date || data.start, end: data.today });
 
+  if (calories.length === 0 && !anyMacro) return <div style={dim}>No calories logged in this range.</div>;
+
   return (
     <>
-      {weights.length > 0 && (
-        <div style={{ gridColumn: '1 / -1' }}>
-          <PairLine key={`weight-${data.range}`} title="Weight trend (lb)" names={['Home', 'PF']} points={weights} trend {...range(weights)} />
-        </div>
-      )}
       {calories.length > 0 && (
         <PairLine key={`calories-${data.range}`} title="Calories eaten and burned" names={['Eaten', 'Burned']} points={calories} {...range(calories)} />
       )}

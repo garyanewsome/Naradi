@@ -55,7 +55,7 @@ class ReportTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertIsNotNone(workout_chat.report_note(text))
         self.assertIn("Otrera", workout_chat.report_note("I walked 2 miles"))
-        self.assertIn("spreadsheet", workout_chat.report_note("I just benched 225"))
+        self.assertIn("Otrera", workout_chat.report_note("I just benched 225"))
         for text in ("how far have I walked this week?", "when did I last bench", "I dusted the fans"):
             with self.subTest(text=text):
                 self.assertIsNone(workout_chat.report_note(text))
