@@ -104,6 +104,9 @@ class DbTests(unittest.TestCase):
         self.client.post("/notes", json={"content": "x", "tags": ["fresh tag"]})
         self.assertEqual(self.client.get("/notes").json()["tags"], [{"name": "fresh-tag", "color": "teal"}])
 
+    def test_emoji_work_as_tags(self):
+        self.assertEqual(notes.clean_tags(["🔥", "❤️", "👍🏽", "🎸 riff", "!!!"]), ["🔥", "❤️", "👍🏽", "🎸-riff"])
+
     def test_export_carries_tags_into_the_vault(self):
         note = notes.create_note("hook idea", ["riff", "idea"])
         response = mock.Mock(status_code=200)

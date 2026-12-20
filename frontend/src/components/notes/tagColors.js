@@ -22,10 +22,12 @@ export function tagColor(tags, name) {
 
 // The same tidying the server does, so a chip doesn't change once saved.
 export function cleanTag(text) {
-  return text
+  const name = text
     .trim()
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}_/-]+/gu, '-')
-    .replace(/^[-/]+|[-/]+$/g, '')
-    .slice(0, 30);
+    // Letters, numbers, and emoji with the invisible parts that build them.
+    .replace(/[^\p{L}\p{N}\p{So}\p{M}\u200d\u{1F3FB}-\u{1F3FF}_/-]+/gu, '-')
+    .replace(/^[-/]+|[-/]+$/g, '');
+  // By character, so the limit can't cut an emoji in half.
+  return [...name].slice(0, 30).join('');
 }

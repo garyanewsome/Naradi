@@ -4,6 +4,7 @@ color-coded tags. Routes live in
 notes_routes.py, which also needs the vault export."""
 
 import re
+import unicodedata
 
 from app.planner.core import _connect
 
@@ -11,12 +12,24 @@ from app.planner.core import _connect
 TAG_COLORS = ("red", "orange", "yellow", "green", "teal", "blue", "purple", "pink")
 
 
+def _in_tag(ch: str) -> bool:
+    # Letters, numbers, and emoji with the invisible parts that build them
+    # (variation selector, joiner, skin tone).
+    return (
+        ch.isalnum()
+        or ch in "_/-\u200d"
+        or unicodedata.category(ch) in ("So", "Mn", "Mc", "Me")
+        or "\U0001F3FB" <= ch <= "\U0001F3FF"
+    )
+
+
 def clean_tags(tags: list[str]) -> list[str]:
     """Lowercase, no '#', spaces turned to '-' (so each is also a valid Obsidian
     tag), no blanks or repeats, order kept: the first tag colors the card."""
     cleaned = []
     for tag in tags:
-        name = re.sub(r"[^\w/-]+", "-", tag.strip().lower()).strip("-/")[:30]
+        kept = "".join(ch if _in_tag(ch) else " " for ch in tag.lower())
+        name = re.sub(r" +", "-", kept.strip()).strip("-/")[:30]
         if name and name not in cleaned:
             cleaned.append(name)
     return cleaned
