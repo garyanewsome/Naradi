@@ -113,7 +113,7 @@ export function NoteEditor({ noteId, value, onChange, isMobile }) {
     }
   }
 
-  const sidePad = isMobile ? 16 : 28;
+  const sidePad = 16;
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: 'var(--bg)' }}>
       <textarea
@@ -132,13 +132,12 @@ export function NoteEditor({ noteId, value, onChange, isMobile }) {
           background: 'transparent',
           border: 'none',
           outline: 'none',
-          color: 'var(--accent)',
-          textShadow: '0 0 14px var(--accent-glow)',
-          fontSize: isMobile ? 24 : 28,
+          color: 'var(--text)',
+          fontSize: isMobile ? 20 : 22,
           fontWeight: 700,
           lineHeight: 1.25,
           fontFamily: 'inherit',
-          padding: `${isMobile ? 18 : 26}px ${sidePad}px 6px`,
+          padding: `14px ${sidePad}px 6px`,
         }}
       />
       <textarea
@@ -155,11 +154,11 @@ export function NoteEditor({ noteId, value, onChange, isMobile }) {
           background: 'transparent',
           border: 'none',
           outline: 'none',
-          color: 'var(--accent)',
+          color: 'var(--text)',
           fontSize: isMobile ? 16 : 15,
           lineHeight: 1.6,
           fontFamily: 'inherit',
-          padding: `6px ${sidePad}px ${isMobile ? 16 : 28}px`,
+          padding: `6px ${sidePad}px 14px`,
         }}
       />
     </div>

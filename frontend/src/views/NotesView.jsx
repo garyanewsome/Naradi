@@ -8,11 +8,12 @@ import {
   deleteNote,
   reorderNotes,
   saveNoteToVault,
+  setTagColor,
 } from '../api/index.js';
-import { NoteEditor } from '../components/notes/NoteEditor.jsx';
-import { NoteList } from '../components/notes/NoteList.jsx';
-import { VaultBar } from '../components/notes/VaultBar.jsx';
-import { timeAgo } from '../components/notes/noteText.js';
+import { Composer } from '../components/notes/Composer.jsx';
+import { NoteDialog } from '../components/notes/NoteDialog.jsx';
+import { NoteWall } from '../components/notes/NoteWall.jsx';
+import { TagChip } from '../components/notes/TagChip.jsx';
 
 const SAVE_DEBOUNCE_MS = 600;
 
@@ -22,7 +23,9 @@ export default function NotesView({ onOpenDrawer }) {
   const [notes, setNotes] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [draft, setDraft] = useState('');
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [tags, setTags] = useState([]);
+  const [filter, setFilter] = useState(null);
+  const [search, setSearch] = useState('');
   const [vaultState, setVaultState] = useState({ saving: false, error: null });
   const isMobile = useIsMobile();
   const saveTimerRef = useRef(null);
@@ -46,6 +49,7 @@ export default function NotesView({ onOpenDrawer }) {
   const savesInFlightRef = useRef(0);
   const dirtyRef = useRef(false);
   const typedSeqRef = useRef(0);
+  const scrollRef = useRef(null);
   const draftRef = useRef('');
   draftRef.current = draft;
 
@@ -81,26 +85,28 @@ export default function NotesView({ onOpenDrawer }) {
 
   async function refresh() {
     const seqAtStart = editSeqRef.current;
-    const fetched = await listNotes();
+    let fetched;
+    try {
+      fetched = await listNotes();
+    } catch (err) {
+      console.error('Loading notes failed', err);
+      return;
+    }
     if (editSeqRef.current !== seqAtStart || savesInFlightRef.current > 0) return;
-    setNotes(fetched);
+    setNotes(fetched.notes);
+    setTags(fetched.tags);
 
     const currentActiveId = activeIdRef.current;
-    const stillExists = currentActiveId != null && fetched.some((n) => n.id === currentActiveId);
-    if (!stillExists) {
-      setActiveId(fetched[0]?.id ?? null);
+    if (currentActiveId == null) return;
+    const updated = fetched.notes.find((n) => n.id === currentActiveId);
+    if (!updated) {
+      setActiveId(null);
     } else if (!saveTimerRef.current && !dirtyRef.current) {
       // Nothing unsaved locally — safe to pick up a remote edit to the note
       // that's currently open.
-      const updated = fetched.find((n) => n.id === currentActiveId);
-      if (updated && updated.content !== draftRef.current) setDraft(updated.content || '');
+      if (updated.content !== draftRef.current) setDraft(updated.content || '');
     }
   }
-
-  useEffect(() => {
-    const note = notes.find((n) => n.id === activeId);
-    setDraft(note ? note.content : '');
-  }, [activeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function flushSave(id, content, keepalive = false) {
     if (saveTimerRef.current) {
@@ -111,7 +117,7 @@ export default function NotesView({ onOpenDrawer }) {
     const typedAt = typedSeqRef.current;
     editSeqRef.current += 1;
     savesInFlightRef.current += 1;
-    updateNote(id, content, { keepalive })
+    updateNote(id, { content }, { keepalive })
       .then(() => {
         // Only "clean" if nothing was typed while this was in flight.
         if (typedSeqRef.current === typedAt) dirtyRef.current = false;
@@ -120,7 +126,7 @@ export default function NotesView({ onOpenDrawer }) {
         // Stay dirty (so polls can't overwrite the unsaved text) and try
         // again shortly instead of silently dropping the edit.
         console.error('Note save failed, will retry', err);
-        if (!saveTimerRef.current) saveTimerRef.current = setTimeout(() => flushSave(id, draftRef.current), 3000);
+        if (!saveTimerRef.current) saveTimerRef.current = setTimeout(() => flushSave(id, activeIdRef.current === id ? draftRef.current : content), 3000);
       })
       .finally(() => {
         savesInFlightRef.current -= 1;
@@ -129,34 +135,56 @@ export default function NotesView({ onOpenDrawer }) {
     touchNote(id, content);
   }
 
-  // Updates a note's text and "edited now" stamp in place. The list order is
-  // hand-arranged (drag to reorder), so editing never moves a note.
+  // Updates a note's text and "edited now" stamp in place. The order on the
+  // wall is hand-arranged (drag to reorder), so editing never moves a note.
   function touchNote(id, content) {
     setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, content, updated_at: new Date().toISOString() } : n)));
   }
 
-  async function handleReorder(ids) {
-    setNotes((prev) => ids.map((id) => prev.find((n) => n.id === id)).filter(Boolean));
-    // Keep polls from putting the old order back while this is on the wire.
+  // Sends a change that isn't typing (order, tags, color), holding off polls
+  // so one can't put the old state back while this is on the wire. Whatever
+  // happens, the next refresh shows what the server really has.
+  async function sendChange(request) {
     editSeqRef.current += 1;
     savesInFlightRef.current += 1;
     try {
-      await reorderNotes(ids);
+      await request();
     } catch (err) {
-      console.error('Note reorder failed', err);
+      console.error('Note change failed', err);
     } finally {
       savesInFlightRef.current -= 1;
       editSeqRef.current += 1;
     }
+    await refresh();
   }
 
-  // Switching notes (or starting a new one) only needs to save the note
-  // you're leaving if it has an edit that hasn't been sent yet (that's what
-  // a pending save timer means). Saving unconditionally re-stamped every
-  // note you merely looked at as "just edited".
-  function handleSelect(id) {
-    if (saveTimerRef.current) flushSave(activeId, draft);
+  function handleReorder(ids) {
+    setNotes((prev) => ids.map((id) => prev.find((n) => n.id === id)).filter(Boolean));
+    sendChange(() => reorderNotes(ids));
+  }
+
+  function handleTags(next) {
+    const id = activeId;
+    setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, tags: next } : n)));
+    sendChange(() => updateNote(id, { tags: next }));
+  }
+
+  function handleTagColor(name, color) {
+    setTags((prev) => prev.map((t) => (t.name === name ? { ...t, color } : t)));
+    sendChange(() => setTagColor(name, color));
+  }
+
+  function handleOpen(id) {
+    setDraft(notes.find((n) => n.id === id)?.content ?? '');
     setActiveId(id);
+  }
+
+  // Closing only needs to save if there's an edit that hasn't been sent yet
+  // (that's what a pending save timer means). Saving unconditionally would
+  // re-stamp every note you merely looked at as "just edited".
+  function handleClose() {
+    if (saveTimerRef.current) flushSave(activeId, draft);
+    setActiveId(null);
   }
 
   function handleChange(content) {
@@ -171,11 +199,13 @@ export default function NotesView({ onOpenDrawer }) {
     saveTimerRef.current = setTimeout(() => flushSave(activeId, content), SAVE_DEBOUNCE_MS);
   }
 
-  async function handleCreate() {
-    if (saveTimerRef.current) flushSave(activeId, draft);
-    const note = await createNote();
-    setNotes((prev) => [note, ...prev]);
-    return note;
+  async function handleAdd(content, noteTags) {
+    const note = await createNote(content, noteTags);
+    setNotes((prev) => [{ ...note, vault_path: null }, ...prev]);
+    // So the new card can't be hidden by what was being looked for.
+    setFilter(null);
+    setSearch('');
+    await refresh(); // picks up colors for any new tags
   }
 
   async function handleDelete(id) {
@@ -183,9 +213,10 @@ export default function NotesView({ onOpenDrawer }) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
+    dirtyRef.current = false;
     setNotes((prev) => prev.filter((n) => n.id !== id));
-    if (activeId === id) setActiveId(null);
-    await deleteNote(id);
+    setActiveId(null);
+    await sendChange(() => deleteNote(id));
   }
 
   const activeNote = notes.find((n) => n.id === activeId);
@@ -213,58 +244,67 @@ export default function NotesView({ onOpenDrawer }) {
     }
   }
 
-  return (
-    <div style={{ flex: 1, display: 'flex', minWidth: 0 }}>
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-        <TopBar title="Notes" subtitle={activeNote ? timeAgo(activeNote.updated_at) : undefined} onOpenDrawer={onOpenDrawer}>
-          {isMobile && (
-            <button
-              onClick={() => setPickerOpen(true)}
-              aria-label="Open notes list"
-              style={{
-                marginLeft: 'auto',
-                width: 34,
-                height: 34,
-                flexShrink: 0,
-                borderRadius: 8,
-                background: 'transparent',
-                border: '1px solid var(--accent-glow)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <rect x="2" y="2" width="12" height="12" rx="2" stroke="var(--accent)" strokeWidth="1.4" />
-                <path d="M4.5 5.5h7M4.5 8h7M4.5 10.5h4" stroke="var(--accent)" strokeWidth="1.2" strokeLinecap="round" />
-              </svg>
-            </button>
-          )}
-        </TopBar>
+  // The tag being filtered on can vanish (its last note retagged or deleted).
+  const activeFilter = tags.some((t) => t.name === filter) ? filter : null;
+  const wanted = search.trim().toLowerCase();
+  const shown = notes.filter(
+    (n) =>
+      (!activeFilter || n.tags.includes(activeFilter)) &&
+      (!wanted || n.content.toLowerCase().includes(wanted) || n.tags.some((t) => t.includes(wanted))),
+  );
+  const narrowed = activeFilter !== null || wanted !== '';
 
-        {!activeNote ? (
-          <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-faint)', fontSize: 13, padding: 24, textAlign: 'center' }}>
-            {notes.length === 0 ? 'No notes yet — create one to get started.' : 'Pick a note.'}
-          </div>
-        ) : (
-          <>
-            <VaultBar note={activeNote} state={vaultState} onSave={handleSaveToVault} />
-            <NoteEditor noteId={activeNote.id} value={draft} onChange={handleChange} isMobile={isMobile} />
-          </>
-        )}
+  return (
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 }}>
+      <TopBar title="Notes" subtitle={notes.length ? `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}` : undefined} onOpenDrawer={onOpenDrawer}>
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search notes..."
+          aria-label="Search notes"
+          style={{ marginLeft: 'auto', width: isMobile ? '100%' : 240, background: 'var(--panel)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 8, padding: '7px 10px', fontSize: isMobile ? 16 : 13 }}
+        />
+      </TopBar>
+
+      <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: isMobile ? 12 : 20 }}>
+        <div style={{ maxWidth: 1200, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <Composer tags={tags} onAdd={handleAdd} />
+
+          {tags.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
+              {tags.map((t) => (
+                <TagChip key={t.name} name={t.name} tags={tags} active={activeFilter === t.name} onClick={() => setFilter(activeFilter === t.name ? null : t.name)} />
+              ))}
+            </div>
+          )}
+
+          {shown.length === 0 && (
+            <div style={{ textAlign: 'center', color: 'var(--text-faint)', fontSize: 13, padding: 24 }}>
+              {notes.length === 0 ? 'No notes yet. Type one above.' : 'No matches.'}
+            </div>
+          )}
+          {/* Reordering part of the list would be ambiguous, so no dragging while filtered. */}
+          <NoteWall notes={shown} tags={tags} onOpen={handleOpen} onReorder={narrowed ? null : handleReorder} scrollRef={scrollRef} />
+        </div>
       </div>
 
-      <NoteList
-        notes={notes}
-        activeId={activeId}
-        onSelect={handleSelect}
-        onCreate={handleCreate}
-        onDelete={handleDelete}
-        onReorder={handleReorder}
-        isMobile={isMobile}
-        mobileOpen={pickerOpen}
-        onMobileClose={() => setPickerOpen(false)}
-      />
+      {activeNote && (
+        <NoteDialog
+          key={activeNote.id}
+          note={activeNote}
+          draft={draft}
+          tags={tags}
+          vaultState={vaultState}
+          isMobile={isMobile}
+          onChange={handleChange}
+          onTags={handleTags}
+          onTagColor={handleTagColor}
+          onSaveToVault={handleSaveToVault}
+          onDelete={() => handleDelete(activeNote.id)}
+          onClose={handleClose}
+        />
+      )}
     </div>
   );
 }

@@ -98,5 +98,6 @@ PUT /habits/order
 PUT /habits/{habit_id}/amount
 PUT /nav-order
 PUT /notes/order
+PUT /notes/tag-color
 PUT /persona
 PUT /weather/location
