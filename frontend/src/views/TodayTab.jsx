@@ -101,6 +101,7 @@ export default function TodayTab({ active, days, onLog }) {
       </Panel>
 
       <Panel title="Weight">
+        {daily.weight_problem && <div style={{ fontSize: 13, color: '#ffb020' }}>{daily.weight_problem}</div>}
         {weights ? (
           <>
             <div style={row}>

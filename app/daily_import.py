@@ -1,6 +1,6 @@
 """Brings daily notes into the Fitness log: reads them through vault-keeper,
 shows what each day would change, and saves what the user confirms. The note is
-never written to. Walk lines are not imported: walks are logged in Otrera.
+never written to. Walk and scale lines are not imported: walks and weigh-ins are logged in Otrera.
 
 There are two ways in. The manual import offers everything the notes say. The
 automatic one runs when Daily is opened and only saves what is clear and hasn't
@@ -47,20 +47,10 @@ def gather(notes: dict[datetime.date, str], count_old: bool = False) -> dict[dat
     days: dict[datetime.date, dict] = {}
 
     def day(on):
-        return days.setdefault(on, {"fields": {}, "weights": {}, "warnings": []})
+        return days.setdefault(on, {"fields": {}, "warnings": []})
 
     for on in sorted(notes):
         parsed = daily_note.parse(notes[on])
-        for key, column in (("home", "weight"), ("pf", "weight_pf")):
-            found = parsed[key]
-            if not found:
-                continue
-            entry = day(on)
-            entry["fields"][f"{column}_note"] = found["note"][:2000]
-            if found["weight"] is not None:
-                entry["fields"][column] = found["weight"]
-            if found["unsure"]:
-                entry["weights"][column] = found["candidates"]
         for name in ("body_note", "gym_session", "gym_note"):
             if parsed[name]:
                 day(on)["fields"][name] = parsed[name][:2000]
@@ -124,7 +114,7 @@ def _compare(conn, on: datetime.date, entry: dict) -> dict:
         status = "changed" if stored else "new"
     return {
         "date": on.isoformat(), "status": status, "fields": fields, "changes": changes,
-        "weights": entry["weights"], "warnings": warnings,
+        "warnings": warnings,
     }
 
 
@@ -163,9 +153,9 @@ def _remember(conn, on: datetime.date, values: dict) -> None:
 
 
 _LABELS = {
-    "weight": "home weight", "weight_pf": "PF weight", "burned_total": "burned", "burned_active": "active",
+    "burned_total": "burned", "burned_active": "active",
     "calories_in": "eaten", "carbs_g": "carbs", "fat_g": "fat", "protein_g": "protein",
-    "weight_note": "home note", "weight_pf_note": "PF note", "body_note": "body update",
+    "body_note": "body update",
     "gym_session": "gym session", "gym_note": "gym notes",
 }
 
@@ -188,10 +178,6 @@ def _auto_day(conn, on: datetime.date, entry: dict) -> tuple[bool, list[str]]:
         if name == "calories_as_of" or name not in note:
             continue
         value, old = _normal(name, note[name]), stored.get(name)
-        if name in entry["weights"]:
-            if old is None and entry["weights"][name]:
-                review.append(f"Pick the {_LABELS[name]}: \"{note[f'{name}_note']}\"")
-            continue
         if old == value:
             remember[name] = value
         elif name in _CALORIES and partial and has_final:

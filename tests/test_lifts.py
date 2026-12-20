@@ -236,7 +236,7 @@ class MergeTests(unittest.TestCase):
         self.assertNotIn("Naradi's own", recap.body(facts))
 
     def test_unreachable_shows_naradis_own_and_says_so(self):
-        from app import connector, recap, recap_facts, workout_charts, workout_chat, workouts
+        from app import recap, recap_facts, workout_charts, workout_chat, workouts
 
         self.both()
         self.api.failure = httpx.ConnectError("no")
@@ -248,7 +248,6 @@ class MergeTests(unittest.TestCase):
         reply = workout_chat.lifts("bench")
         self.assertIn("500 lb x 1", reply)
         self.assertIn(why, reply)
-        self.assertIn(why, connector.session(TODAY))
 
     def test_held_exercise_reads_in_seconds(self):
         from app import workout_chat

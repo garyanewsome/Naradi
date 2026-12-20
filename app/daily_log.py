@@ -1,6 +1,9 @@
 """The daily body and food numbers on the Fitness page: weigh-in, calories
 burned and eaten, and macros. One row per day, filled in a piece at a time.
-Code does every difference and average. Weeks run Monday to Sunday."""
+Code does every difference and average. Weeks run Monday to Sunday.
+
+Weigh-ins are logged in Otrera and read from there. The weight columns here are
+what was recorded before that, shown only when Otrera can't be read."""
 
 import datetime
 from decimal import ROUND_HALF_UP, Decimal
@@ -8,6 +11,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from app import otrera_weights
 from app.planner import core
 
 router = APIRouter()
@@ -56,6 +60,23 @@ def public(row: dict) -> dict:
     # Eaten minus burned: negative is a deficit.
     day["balance"] = round(day["calories_in"] - day["burned_total"]) if both else None
     return {"date": row["log_date"].isoformat(), **day}
+
+
+def _with_weigh_ins(days: list[dict], start: datetime.date, end: datetime.date) -> list[dict]:
+    """The days, oldest first, with Otrera's weigh-ins in place of our own."""
+    weighed, _ = otrera_weights.read()
+    if weighed is None:
+        return days
+    blank = dict.fromkeys(otrera_weights.FIELDS)
+    found = {day["date"]: {**day, **blank} for day in days}
+    for on, entry in weighed.items():
+        if start.isoformat() <= on <= end.isoformat():
+            if on not in found:
+                empty = dict.fromkeys((*NUMBERS, *TEXTS))
+                found[on] = {"date": on, **empty, "calories_partial": False, "balance": None}
+            found[on].update(entry)
+    said = (*NUMBERS, *TEXTS)
+    return [found[on] for on in sorted(found) if any(found[on][name] is not None for name in said)]
 
 
 def _value(name: str, value):
@@ -131,7 +152,7 @@ def between(conn, start: datetime.date, end: datetime.date) -> list[dict]:
     rows = conn.execute(
         "SELECT * FROM daily_log WHERE log_date BETWEEN %s AND %s ORDER BY log_date", (start, end)
     ).fetchall()
-    return [public(row) for row in rows]
+    return _with_weigh_ins([public(row) for row in rows], start, end)
 
 
 def log(weeks: int) -> dict:
@@ -141,15 +162,16 @@ def log(weeks: int) -> dict:
     last_monday = monday - datetime.timedelta(weeks=1)
     with core._connect() as conn:
         rows = conn.execute(
-            "SELECT * FROM daily_log WHERE log_date >= %s ORDER BY log_date DESC", (min(start, last_monday),)
+            "SELECT * FROM daily_log WHERE log_date >= %s ORDER BY log_date", (min(start, last_monday),)
         ).fetchall()
-    days = [public(row) for row in rows]
+    days = _with_weigh_ins([public(row) for row in rows], min(start, last_monday), today)[::-1]
     return {
         "today": today.isoformat(),
         "start": start.isoformat(),
         "days": [d for d in days if d["date"] >= start.isoformat()],
         "this_week": week_summary(days, monday),
         "last_week": week_summary(days, last_monday),
+        "weight_problem": otrera_weights.problem(),
     }
 
 
@@ -160,6 +182,8 @@ def get_daily(weeks: int = Query(default=13, ge=1, le=520)):
 
 @router.put("/daily/{on}")
 def put_daily(on: datetime.date, request: DayRequest):
+    if request.model_fields_set & set(otrera_weights.FIELDS):
+        raise HTTPException(status_code=400, detail="Weigh-ins are logged in Otrera")
     try:
         return {"day": save(on, request)}
     except ValueError as exc:

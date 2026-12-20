@@ -83,10 +83,6 @@ AUDIOFORGE_TOKEN = os.environ.get("AUDIOFORGE_TOKEN", "").strip()
 OTRERA_URL = os.environ.get("OTRERA_URL", "http://192.168.1.157:30090").rstrip("/")
 OTRERA_TOKEN = os.environ.get("OTRERA_TOKEN", "").strip()
 
-# Lets the Claude desktop connector read lifting through /connector/ routes
-# (app/connector.py). Empty means those routes are off.
-CONNECTOR_TOKEN = os.environ.get("CONNECTOR_TOKEN", "").strip()
-
 # Obsidian's daily notes, "<folder>/YYYY/MM/YYYY-MM-DD.md" (app/daily_import.py).
 DAILY_NOTES_FOLDER = os.environ.get("DAILY_NOTES_FOLDER", "00 System/Daily Notes")
 

@@ -16,10 +16,6 @@ GET /auth/check
 GET /chores
 GET /chores/today
 GET /chores/{chore_id}/history
-GET /connector/activities
-GET /connector/bests
-GET /connector/exercise
-GET /connector/session
 GET /conversations
 GET /conversations/{conversation_id}
 GET /daily

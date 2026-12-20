@@ -17,6 +17,9 @@ const NOTES = [
 ];
 const TEXT_KEYS = NOTES.map(([key]) => key);
 const CALORIE_KEYS = ['burned_total', 'burned_active', 'calories_in', 'carbs_g', 'fat_g', 'protein_g'];
+// Weigh-ins are shown here but entered in Otrera.
+const EDITABLE = GROUPS.slice(1);
+const EDITABLE_NOTES = NOTES.filter(([key]) => !key.startsWith('weight'));
 // Weight isn't averaged by the week: the Trends tab shows its smoothed trend.
 const AVERAGES = [
   ['calories_in', 'Eaten'], ['burned_total', 'Burned'], ['burned_active', 'Active'],
@@ -135,7 +138,7 @@ function NoteCheck({ check, onAgain }) {
               {item.text}
             </div>
           ))}
-          <div style={dim}>Use Import from daily note to pick a weight or take the note’s value, or fix the note.</div>
+          <div style={dim}>Use Import from daily note to take the note’s value, or fix the note.</div>
         </div>
       )}
     </div>
@@ -270,6 +273,7 @@ export default function DailyTab({ active, focus, onSaved }) {
         <button type="button" onClick={() => setImporting(true)} style={{ ...outline, alignSelf: 'flex-start' }}>Import from daily note</button>
       )}
       {!importing && <NoteCheck check={check} onAgain={checkNotes} />}
+      {data.weight_problem && <div role="status" style={{ fontSize: 13, color: '#ffb020' }}>{data.weight_problem}</div>}
 
       <form ref={form} onSubmit={submit} style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
@@ -290,7 +294,8 @@ export default function DailyTab({ active, focus, onSaved }) {
         )}
         {editing && (
           <>
-        {GROUPS.map(([name, fields]) => (
+        <div style={dim}>Weigh-ins are logged in Otrera.</div>
+        {EDITABLE.map(([name, fields]) => (
           <fieldset key={name} style={{ border: 'none', padding: 0, margin: 0, minWidth: 0 }}>
             <legend style={{ ...heading, padding: 0, marginBottom: 6 }}>{name}</legend>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 10 }}>
@@ -319,9 +324,9 @@ export default function DailyTab({ active, focus, onSaved }) {
           </label>
         )}
         <details key={date}>
-          <summary style={{ ...dim, cursor: 'pointer' }}>Notes{TEXT_KEYS.some((key) => saved?.[key]) ? ' (saved)' : ''}</summary>
+          <summary style={{ ...dim, cursor: 'pointer' }}>Notes{EDITABLE_NOTES.map(([key]) => key).some((key) => saved?.[key]) ? ' (saved)' : ''}</summary>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
-            {NOTES.map(([key, label]) => (
+            {EDITABLE_NOTES.map(([key, label]) => (
               <label key={key} style={{ ...dim, display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {label}
                 <textarea

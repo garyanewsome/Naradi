@@ -2,7 +2,7 @@
 
 Walks, rides and other activities are logged in Otrera, the workout app. Naradi
 reads them through Otrera's API for the Fitness page, Trends, the weekly recap,
-chat and the Claude connector. It can't add or change them. Lifting is read the
+and chat. It can't add or change them. Lifting is read the
 same way (below).
 
 ## Lifts

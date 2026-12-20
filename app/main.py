@@ -28,7 +28,7 @@ from app.db import (
     update_message_content,
 )
 from app.planner import notes_routes, sketches, tasks, todo, trackers
-from app import activities, chores, connector, daily_import, daily_log, entertainment, nav_order, notes_graph, persona, recap, trends, workout_charts, workout_import, workouts
+from app import activities, chores, daily_import, daily_log, entertainment, nav_order, notes_graph, persona, recap, trends, workout_charts, workout_import, workouts
 from app.planner import core
 
 logger = logging.getLogger("naradi")
@@ -38,7 +38,6 @@ app.include_router(workouts.router)
 app.include_router(workout_import.router)
 app.include_router(activities.router)
 app.include_router(chores.router)
-app.include_router(connector.router)
 app.include_router(daily_log.router)
 app.include_router(daily_import.router)
 app.include_router(entertainment.router)
@@ -138,9 +137,6 @@ async def require_auth(request: Request, call_next):
     path = request.url.path
     if path in _PUBLIC_PATHS or path.startswith(_PUBLIC_PREFIXES):
         return await call_next(request)
-    # The connector has its own token, good for its read-only routes alone.
-    if path.startswith(connector.PREFIX):
-        return connector.refusal(request) or await call_next(request)
     if not auth.verify_session_token(request.cookies.get(auth.COOKIE_NAME)):
         return JSONResponse({"detail": "Not authenticated"}, status_code=401)
     return await call_next(request)
