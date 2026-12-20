@@ -8,9 +8,13 @@ def _note_title(content: str) -> str:
     return first_line or "Untitled note"
 
 
-def add_scratch_note(content: str) -> str:
-    planner_notes.create_note(content)
-    return f"Saved note: \"{_note_title(content)}\"."
+def add_scratch_note(content: str, tags: list[str] | str | None = None) -> str:
+    # The model sometimes sends one comma-separated string instead of a list.
+    if isinstance(tags, str):
+        tags = tags.split(",")
+    note = planner_notes.create_note(content, tags)
+    tagged = f" Tagged: {', '.join(note['tags'])}." if note["tags"] else ""
+    return f"Saved note: \"{_note_title(content)}\".{tagged}"
 
 
 def search_scratch_notes(query: str) -> str:
@@ -55,9 +59,9 @@ TOOLS = [
         "function": {
             "name": "add_scratch_note",
             "description": (
-                "Save a quick freeform note to the user's Notes scratchpad — for "
+                "Save a quick freeform note to the user's Notes page (their sticky notes) — for "
                 "when the user explicitly asks to jot something down, write that "
-                "down, or save a note. This is a lightweight, unfiltered capture "
+                "down, take or make a note, or add a sticky. This is a lightweight, unfiltered capture "
                 "spot meant to be copied into Obsidian later, NOT the curated "
                 "save_project_memory (which is specifically for durable VST/audio "
                 "project decisions) — use whichever the user's request actually "
@@ -66,7 +70,12 @@ TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "content": {"type": "string", "description": "The note's text, exactly as the user wants it captured"}
+                    "content": {"type": "string", "description": "The note's text, exactly as the user wants it captured"},
+                    "tags": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Tags the user asked for, e.g. 'tag it riff and 🔥'. Leave out unless they name tags; don't put them in the content.",
+                    },
                 },
                 "required": ["content"],
             },
@@ -137,5 +146,8 @@ GROUPS: dict[str, list[str]] = {
 
 
 KEYWORDS: dict[str, list[str]] = {
-    "scratch_notes": ["scratch", "jot", "write down", "wrote down", "jotted"],
+    "scratch_notes": [
+        "scratch", "jot", "write down", "wrote down", "jotted", "sticky", "stickies",
+        "take a note", "make a note", "new note", "add a note", "save a note", "note this", "note that", "note to self",
+    ],
 }

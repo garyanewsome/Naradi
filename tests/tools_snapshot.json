@@ -578,13 +578,20 @@
    "type": "function",
    "function": {
     "name": "add_scratch_note",
-    "description": "Save a quick freeform note to the user's Notes scratchpad \u2014 for when the user explicitly asks to jot something down, write that down, or save a note. This is a lightweight, unfiltered capture spot meant to be copied into Obsidian later, NOT the curated save_project_memory (which is specifically for durable VST/audio project decisions) \u2014 use whichever the user's request actually matches.",
+    "description": "Save a quick freeform note to the user's Notes page (their sticky notes) \u2014 for when the user explicitly asks to jot something down, write that down, take or make a note, or add a sticky. This is a lightweight, unfiltered capture spot meant to be copied into Obsidian later, NOT the curated save_project_memory (which is specifically for durable VST/audio project decisions) \u2014 use whichever the user's request actually matches.",
     "parameters": {
      "type": "object",
      "properties": {
       "content": {
        "type": "string",
        "description": "The note's text, exactly as the user wants it captured"
+      },
+      "tags": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "Tags the user asked for, e.g. 'tag it riff and \ud83d\udd25'. Leave out unless they name tags; don't put them in the content."
       }
      },
      "required": [
@@ -1235,7 +1242,17 @@
    "jot",
    "write down",
    "wrote down",
-   "jotted"
+   "jotted",
+   "sticky",
+   "stickies",
+   "take a note",
+   "make a note",
+   "new note",
+   "add a note",
+   "save a note",
+   "note this",
+   "note that",
+   "note to self"
   ],
   "repo_research": [
    "repo",
