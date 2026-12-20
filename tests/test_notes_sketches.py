@@ -11,9 +11,16 @@ from fastapi.testclient import TestClient
 
 from app import note_export
 from app.planner import core, notes, notes_routes, sketches
+from app.tools import select_tools
+from app.tools import notes as note_tools
 
 
 class PureTests(unittest.TestCase):
+    def test_sticky_wording_brings_the_note_tools(self):
+        for said in ("make a sticky: fuzz first", "take a note", "make a note of this", "note to self, call Sam", "jot this down"):
+            names = [t["function"]["name"] for t in select_tools([said], False)]
+            self.assertIn("add_scratch_note", names, said)
+
     def test_export_route_turns_refusals_and_outages_into_errors(self):
         app = FastAPI()
         app.include_router(notes_routes.router)
@@ -103,6 +110,12 @@ class DbTests(unittest.TestCase):
         self.assertEqual(self.client.get("/notes").json()["tags"], [])
         self.client.post("/notes", json={"content": "x", "tags": ["fresh tag"]})
         self.assertEqual(self.client.get("/notes").json()["tags"], [{"name": "fresh-tag", "color": "teal"}])
+
+    def test_chat_can_tag_a_note(self):
+        self.assertEqual(note_tools.add_scratch_note("fuzz first", ["Riff", "🔥"]), 'Saved note: "fuzz first". Tagged: riff, 🔥.')
+        self.assertEqual(note_tools.add_scratch_note("two", "gig, studio"), 'Saved note: "two". Tagged: gig, studio.')
+        self.assertEqual(note_tools.add_scratch_note("plain"), 'Saved note: "plain".')
+        self.assertEqual([n["tags"] for n in notes.list_notes()], [[], ["gig", "studio"], ["riff", "🔥"]])
 
     def test_emoji_work_as_tags(self):
         self.assertEqual(notes.clean_tags(["🔥", "❤️", "👍🏽", "🎸 riff", "!!!"]), ["🔥", "❤️", "👍🏽", "🎸-riff"])
