@@ -24,6 +24,9 @@ export default function NotesView({ onOpenDrawer }) {
   const [activeId, setActiveId] = useState(null);
   const [draft, setDraft] = useState('');
   const [tags, setTags] = useState([]);
+  // Colors picked here, so a tag that isn't on a saved note yet (the server
+  // doesn't list those) still shows the color chosen for it.
+  const [chosenColors, setChosenColors] = useState({});
   const [filter, setFilter] = useState(null);
   const [search, setSearch] = useState('');
   const [vaultState, setVaultState] = useState({ saving: false, error: null });
@@ -171,6 +174,7 @@ export default function NotesView({ onOpenDrawer }) {
 
   function handleTagColor(name, color) {
     setTags((prev) => prev.map((t) => (t.name === name ? { ...t, color } : t)));
+    setChosenColors((prev) => ({ ...prev, [name]: color }));
     sendChange(() => setTagColor(name, color));
   }
 
@@ -252,6 +256,12 @@ export default function NotesView({ onOpenDrawer }) {
       (!activeFilter || n.tags.includes(activeFilter)) &&
       (!wanted || n.content.toLowerCase().includes(wanted) || n.tags.some((t) => t.includes(wanted))),
   );
+  const editorTags = [
+    ...tags,
+    ...Object.entries(chosenColors)
+      .filter(([name]) => !tags.some((t) => t.name === name))
+      .map(([name, color]) => ({ name, color })),
+  ];
   const narrowed = activeFilter !== null || wanted !== '';
 
   return (
@@ -269,7 +279,7 @@ export default function NotesView({ onOpenDrawer }) {
 
       <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: isMobile ? 12 : 20 }}>
         <div style={{ maxWidth: 1200, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <Composer tags={tags} onAdd={handleAdd} />
+          <Composer tags={editorTags} onAdd={handleAdd} onColor={handleTagColor} />
 
           {tags.length > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
@@ -294,7 +304,7 @@ export default function NotesView({ onOpenDrawer }) {
           key={activeNote.id}
           note={activeNote}
           draft={draft}
-          tags={tags}
+          tags={editorTags}
           vaultState={vaultState}
           isMobile={isMobile}
           onChange={handleChange}

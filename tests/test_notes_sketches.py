@@ -98,6 +98,12 @@ class DbTests(unittest.TestCase):
         self.client.post("/notes", json={"content": "again", "tags": ["riff"]})
         self.assertEqual(self.client.get("/notes").json()["tags"], [{"name": "riff", "color": "pink"}])
 
+    def test_a_color_picked_before_the_note_is_saved_sticks(self):
+        self.client.put("/notes/tag-color", json={"name": "Fresh Tag", "color": "teal"})
+        self.assertEqual(self.client.get("/notes").json()["tags"], [])
+        self.client.post("/notes", json={"content": "x", "tags": ["fresh tag"]})
+        self.assertEqual(self.client.get("/notes").json()["tags"], [{"name": "fresh-tag", "color": "teal"}])
+
     def test_export_carries_tags_into_the_vault(self):
         note = notes.create_note("hook idea", ["riff", "idea"])
         response = mock.Mock(status_code=200)

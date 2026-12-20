@@ -114,8 +114,14 @@ def list_tags() -> list[dict]:
 
 
 def set_tag_color(name: str, color: str) -> None:
+    # An upsert: a color can be picked for a tag whose note isn't saved yet.
     with _connect() as conn:
-        conn.execute("UPDATE note_tags SET color = %s WHERE name = %s", (color, name))
+        for tag in clean_tags([name]):
+            conn.execute(
+                "INSERT INTO note_tags (name, color) VALUES (%s, %s) "
+                "ON CONFLICT (name) DO UPDATE SET color = EXCLUDED.color",
+                (tag, color),
+            )
 
 
 def create_note(content: str = "", tags: list[str] | None = None) -> dict:

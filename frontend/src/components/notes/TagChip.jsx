@@ -15,6 +15,7 @@ export function TagChip({ name, tags, active = false, onClick, onRemove, small =
     border: `1px solid ${color}`,
     background: active ? color : `color-mix(in srgb, ${color} 16%, transparent)`,
     color: active ? '#0b0b0d' : color,
+    boxShadow: active ? `0 0 12px ${color}` : `0 0 6px color-mix(in srgb, ${color} 40%, transparent)`,
   };
   const Tag = onClick ? 'button' : 'span';
   return (
