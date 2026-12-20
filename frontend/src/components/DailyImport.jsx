@@ -8,20 +8,18 @@ const RANGES = [
   [400, 'Everything'],
 ];
 const NAMES = {
-  weight: 'Home weight', weight_pf: 'PF weight', burned_total: 'Burned', burned_active: 'Active', calories_in: 'Eaten',
-  carbs_g: 'Carbs', fat_g: 'Fat', protein_g: 'Protein', weight_note: 'Home note', weight_pf_note: 'PF note',
+  burned_total: 'Burned', burned_active: 'Active', calories_in: 'Eaten',
+  carbs_g: 'Carbs', fat_g: 'Fat', protein_g: 'Protein',
   body_note: 'Body update', gym_session: 'Gym session', gym_note: 'Gym notes', calories_as_of: 'Calories as of',
 };
-const field = { background: 'var(--panel-2)', border: '1px solid var(--border-strong)', color: 'var(--text)', borderRadius: 8, padding: '7px 9px', fontSize: 16, width: 90 };
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 const shown = (value) => (value === null || value === undefined ? '—' : typeof value === 'number' ? number(value) : value);
 
 // One day of the preview. `choice` holds what the user changed from the note.
 function Day({ day, choice, onChange }) {
-  const { include = true, weights = {}, counted } = choice;
+  const { include = true, counted } = choice;
   const partial = day.fields.calories_partial === true;
   const changed = Object.keys(day.changes).filter((name) => name !== 'calories_partial');
-  const weightKeys = ['weight', 'weight_pf'].filter((key) => day.changes[key] || (day.weights[key] && day.changes[`${key}_note`]));
   return (
     <section style={{ ...card, display: 'flex', flexDirection: 'column', gap: 8, opacity: include ? 1 : 0.55 }}>
       <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, fontWeight: 600 }}>
@@ -31,25 +29,9 @@ function Day({ day, choice, onChange }) {
         {longDate(day.date)}
         <span style={{ ...dim, marginLeft: 'auto', color: 'var(--accent)', fontWeight: 400 }}>{day.status}</span>
       </label>
-      {weightKeys.map((key) => (
-        <div key={key} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, fontSize: 13 }}>
-            {NAMES[key]}
-            <input inputMode="decimal" aria-label={`${NAMES[key]} ${day.date}`} value={weights[key] ?? day.fields[key] ?? ''} onChange={(e) => onChange({ weights: { ...weights, [key]: e.target.value } })} style={field} />
-            {(day.weights[key] || []).length > 1 &&
-              day.weights[key].map((option) => (
-                <button key={option} type="button" onClick={() => onChange({ weights: { ...weights, [key]: String(option) } })} style={{ ...outline, padding: '4px 10px', fontSize: 12 }}>
-                  {option}
-                </button>
-              ))}
-            {day.weights[key] && <span style={{ fontSize: 12, color: '#ffb020' }}>check this</span>}
-          </div>
-          <div style={{ ...dim, overflowWrap: 'anywhere' }}>“{day.fields[`${key}_note`]}”</div>
-        </div>
-      ))}
       {changed
         // A cleared time is covered by the "now final" line below.
-        .filter((name) => !name.startsWith('weight') && !(name === 'calories_as_of' && day.changes[name][1] === null))
+        .filter((name) => !(name === 'calories_as_of' && day.changes[name][1] === null))
         .map((name) => {
           const [before, after] = day.changes[name];
           return (
@@ -73,14 +55,8 @@ function Day({ day, choice, onChange }) {
 }
 
 // The day as it will be saved, with the preview's edits applied.
-function payload(day, { weights = {}, counted }) {
+function payload(day, { counted }) {
   const fields = { ...day.fields };
-  for (const [key, text] of Object.entries(weights)) {
-    const trimmed = String(text).trim().replace(',', '.');
-    if (trimmed === '') delete fields[key];
-    else if (Number.isFinite(Number(trimmed))) fields[key] = Number(trimmed);
-    else throw new Error(`${longDate(day.date)}: “${text}” isn’t a weight`);
-  }
   if (fields.calories_partial && counted) Object.assign(fields, { calories_partial: false, calories_as_of: null });
   return { date: day.date, fields, note: day.fields };
 }
@@ -144,7 +120,7 @@ export default function DailyImport({ onClose, onSaved }) {
             </button>
           ))}
         </div>
-        <div style={dim}>Your notes aren’t changed. Nothing is saved until you check the preview, and blanks never erase what’s here.</div>
+        <div style={dim}>Your notes aren’t changed, and weigh-ins aren’t taken from them: log those in Otrera. Nothing is saved until you check the preview, and blanks never erase what’s here.</div>
         <label style={{ ...dim, display: 'flex', alignItems: 'flex-start', gap: 8 }}>
           <input type="checkbox" checked={countOld} onChange={(e) => { setCountOld(e.target.checked); setMessage(''); }} style={{ width: 16, height: 16, flexShrink: 0, accentColor: 'var(--accent)' }} />
           Count older calorie entries (one block, no “Yesterday’s Totals”) as final, so they’re in charts and averages

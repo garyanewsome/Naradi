@@ -1,7 +1,7 @@
 """The lifting Naradi shows: Otrera's, plus Naradi's own (the spreadsheet import
 and pasted workouts) for every date Otrera has no lifting for. A date comes from
 one or the other, so nothing counts twice. Everything that reads lifting for the
-Fitness page, Trends, the recap, chat or the connector goes through here; the
+Fitness page, Trends, the recap, or chat goes through here; the
 import and paste code work on Naradi's own tables."""
 
 from datetime import date

@@ -4,7 +4,7 @@ macros and the deficit. Code does every average and change."""
 import re
 from datetime import date, timedelta
 
-from app import chat_hooks, chore_chat, daily_log, workout_chat
+from app import chat_hooks, chore_chat, daily_log, otrera_weights, workout_chat
 from app.planner import core
 
 _TREND_WEEKS = 6
@@ -129,6 +129,8 @@ def numbers(period: str | None = None) -> str:
         return "\n".join(lines)
 
     lines = []
+    if otrera_weights.problem():
+        lines.append(otrera_weights.problem() + ".")
     if asked:
         lines.append(f"I couldn't read \"{asked}\" as a period, so here is the overview.")
     for key, name in (("weight", "home"), ("weight_pf", "gym (PF)")):
