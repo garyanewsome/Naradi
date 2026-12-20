@@ -110,7 +110,7 @@ It fails if a database test skipped anyway. To use a database you already have: 
 
 **Chores by chat:** "I dusted the ceiling fans", "I flipped the mattress last Saturday", "when did I last descale the coffee maker?", "what chores are due?". Code picks the chore and the date; if nothing matches it asks rather than guessing.
 
-**Menu order:** drag items by the handle in **Settings → Menu order** (a copy cached in the browser keeps the menu from shifting after a refresh) (Today stays pinned at the top, Settings and System at the bottom). Saved on the server (`GET|PUT /nav-order`), so devices match.
+**Menu and Apps:** the menu holds Today, the everyday views and **Apps**, a page of cards for everything else (by default Trackers, Chores, Fitness, Entertainment, Graph, Trends, Sketch and Library). **Settings → Menu and Apps** moves a view between the two and reorders either by the drag handle; Today stays pinned at the top, Apps, Settings and System at the bottom. Saved on the server (`GET /nav-order`, `PUT /nav-order`, `PUT /nav-apps`), so devices match, with a copy cached in the browser to keep the menu from shifting after a refresh.
 
 **Chores:** its own page for jobs that are never finished. **Did it** logs today and the chore stays; longest ago sorts to the top. History per chore with backdating and removal, and an optional "every N days" that flags it when due. Routes: `GET|POST /chores`, `PUT|DELETE /chores/{id}`, `GET /chores/{id}/history`, `POST /chores/{id}/log`, `DELETE /chores/{id}/log/{date}`.
 

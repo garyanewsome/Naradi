@@ -25,6 +25,7 @@ export default defineConfig({
       '/trends': BACKEND,
       '/recaps': BACKEND,
       '/nav-order': BACKEND,
+      '/nav-apps': BACKEND,
       '/persona': BACKEND,
       '/activities': BACKEND,
       '/daily': BACKEND,

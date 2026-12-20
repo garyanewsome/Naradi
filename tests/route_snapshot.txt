@@ -96,6 +96,7 @@ PUT /daily/{on}
 PUT /entertainment/{entry_id}
 PUT /habits/order
 PUT /habits/{habit_id}/amount
+PUT /nav-apps
 PUT /nav-order
 PUT /notes/order
 PUT /notes/tag-color

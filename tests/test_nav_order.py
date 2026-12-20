@@ -26,7 +26,7 @@ class NavOrderTests(unittest.TestCase):
 
     def setUp(self):
         with core._connect() as conn:
-            conn.execute("DELETE FROM app_settings WHERE key = 'nav_order'")
+            conn.execute("DELETE FROM app_settings WHERE key IN ('nav_order', 'nav_apps')")
 
     tearDown = setUp
 
@@ -41,6 +41,17 @@ class NavOrderTests(unittest.TestCase):
         self.assertEqual(self.order(), ["chores", "today"])
         self.client.put("/nav-order", json={"order": []})
         self.assertEqual(self.order(), [])
+
+    def test_apps_choice_saves_and_resets(self):
+        apps = lambda: self.client.get("/nav-order").json()["apps"]
+        self.assertIsNone(apps())  # nothing chosen: the page's default
+        self.client.put("/nav-apps", json={"apps": ["graph", "graph", ""]})
+        self.assertEqual(apps(), ["graph"])
+        self.client.put("/nav-apps", json={"apps": []})  # everything in the menu
+        self.assertEqual(apps(), [])
+        self.client.put("/nav-apps", json={"apps": None})
+        self.assertIsNone(apps())
+        self.assertEqual(self.client.put("/nav-apps", json={"apps": "graph"}).status_code, 422)
 
     def test_refuses_nonsense(self):
         for body in ({"order": "chat"}, {"order": ["x"] * 51}, {}):
