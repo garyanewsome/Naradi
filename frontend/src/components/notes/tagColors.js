@@ -1,13 +1,14 @@
 // The color names the server hands out to tags, and what each looks like.
+// Neon, to match the accents each view has in theme.css.
 export const TAG_COLORS = {
-  red: '#ff6b6b',
-  orange: '#ff9f43',
-  yellow: '#ffd93d',
-  green: '#5ee075',
-  teal: '#2fd4c4',
-  blue: '#5aa9ff',
-  purple: '#b98cff',
-  pink: '#ff6fc8',
+  red: '#ff3b5c',
+  orange: '#ff8a1f',
+  yellow: '#ffe81a',
+  green: '#39ff14',
+  teal: '#1affd5',
+  blue: '#2ee6ff',
+  purple: '#b46bff',
+  pink: '#ff4fc0',
 };
 
 const UNKNOWN = '#8b8d94';

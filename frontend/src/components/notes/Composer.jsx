@@ -15,7 +15,7 @@ function savedDraft() {
 
 // The "take a note" box above the wall. What's typed is kept in the browser
 // until it's added, so a reload or a locked phone doesn't lose it.
-export function Composer({ tags, onAdd }) {
+export function Composer({ tags, onAdd, onColor }) {
   const [draft, setDraft] = useState(savedDraft);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -64,9 +64,11 @@ export function Composer({ tags, onAdd }) {
         style={{ width: '100%', resize: 'none', background: 'transparent', border: 'none', outline: 'none', color: 'var(--text)', fontSize: 16, lineHeight: 1.5, fontFamily: 'inherit', padding: 0 }}
       />
       {open && (
-        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10 }}>
+        // Top-aligned: the tag suggestions close on the way to Add, and a
+        // button pinned to the bottom would move out from under the click.
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <TagEditor value={picked} tags={tags} onChange={(next) => setDraft((d) => ({ ...d, tags: next }))} />
+            <TagEditor value={picked} tags={tags} onChange={(next) => setDraft((d) => ({ ...d, tags: next }))} onColor={onColor} />
           </div>
           <button
             type="button"

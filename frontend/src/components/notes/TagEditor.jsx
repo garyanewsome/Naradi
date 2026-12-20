@@ -14,7 +14,10 @@ export function TagEditor({ value, tags, onChange, onColor, extrasAbove = false 
   function add(raw) {
     const name = cleanTag(raw);
     setText('');
-    if (name && !value.includes(name)) onChange([...value, name]);
+    if (!name || value.includes(name)) return;
+    onChange([...value, name]);
+    // A brand new tag offers its colors right away.
+    if (onColor && !tags.some((t) => t.name === name)) setColoring(name);
   }
 
   const typed = cleanTag(text);
@@ -73,7 +76,9 @@ export function TagEditor({ value, tags, onChange, onColor, extrasAbove = false 
       )}
 
       {onColor && value.includes(coloring) && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-dim)' }}>
+        // preventDefault: otherwise the input loses focus first, the
+        // suggestions close, and this row moves before the click lands.
+        <div onMouseDown={(e) => e.preventDefault()} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-dim)' }}>
           Color for every "{coloring}" note:
           {Object.entries(TAG_COLORS).map(([key, color]) => (
             <button
@@ -91,6 +96,7 @@ export function TagEditor({ value, tags, onChange, onColor, extrasAbove = false 
                 padding: 0,
                 borderRadius: '50%',
                 background: color,
+                boxShadow: `0 0 8px ${color}`,
                 border: tags.find((t) => t.name === coloring)?.color === key ? '2px solid #fff' : '2px solid transparent',
               }}
             />
