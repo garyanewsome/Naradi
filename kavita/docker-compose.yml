@@ -3,7 +3,7 @@
 #
 # Runs on the host (like SearXNG/Hindsight), not in K3s. Reachable at
 # http://homelab:5000 (or http://100.110.64.46:5000) from any device on the
-# tailnet, at home or away, and at http://192.168.1.157:5000 on the LAN.
+# tailnet, at home or away.
 # Never port-forward it to the internet.
 #
 # Books live in /mnt/storage/books — the same Samba share you already mount

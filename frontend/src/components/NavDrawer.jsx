@@ -200,7 +200,7 @@ export const ITEMS = [
     app: true,
     label: 'Library',
     external: () => {
-      const host = window.location.hostname.endsWith('.home.local') ? '192.168.1.157' : window.location.hostname;
+      const host = window.location.hostname.endsWith('.home.local') ? '100.110.64.46' : window.location.hostname;
       return `http://${host}:5000`;
     },
     icon: (color) => (

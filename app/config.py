@@ -1,6 +1,6 @@
 import os
 
-OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://192.168.1.157:11434")
+OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://100.110.64.46:11434")
 CHAT_MODEL = os.environ.get("CHAT_MODEL", "gemma4:12b")
 
 # Context window for Ollama chat calls, in tokens. Left unset, Ollama picks
@@ -23,33 +23,33 @@ AUDIO_MODEL = os.environ.get("AUDIO_MODEL", "gemma4:12b")
 # IP + explicit Host header for now (avoids needing local DNS / /etc/hosts
 # entries on every client) — revisit once Naradi itself runs inside K3s,
 # where in-cluster service DNS (http://athenaeum-api:8000) is simpler.
-ATHENAEUM_URL = os.environ.get("ATHENAEUM_URL", "http://192.168.1.157")
+ATHENAEUM_URL = os.environ.get("ATHENAEUM_URL", "http://100.110.64.46")
 ATHENAEUM_HOST_HEADER = os.environ.get("ATHENAEUM_HOST_HEADER", "athenaeum.home.local")
 
 # Iris runs bare-metal on the host (not K3s — see its own README for why),
 # so it's reached the same way whether Naradi runs locally or in-cluster —
 # no Ingress/Host-header trick needed, just the host's LAN IP:port.
-IRIS_URL = os.environ.get("IRIS_URL", "http://192.168.1.157:8100")
+IRIS_URL = os.environ.get("IRIS_URL", "http://100.110.64.46:8100")
 
 # Hindsight runs bare-metal on the host via Docker Compose (not K3s — no
 # derived resources here, just the published image), reached the same way
 # whether Naradi runs locally or in-cluster. HINDSIGHT_BANK_ID scopes
 # memory to a single project rather than mixing in everything Naradi ever
 # discusses — see the tool descriptions in tools.py.
-HINDSIGHT_URL = os.environ.get("HINDSIGHT_URL", "http://192.168.1.157:8888")
+HINDSIGHT_URL = os.environ.get("HINDSIGHT_URL", "http://100.110.64.46:8888")
 HINDSIGHT_BANK_ID = os.environ.get("HINDSIGHT_BANK_ID", "vst-test")
 
 # Self-hosted SearXNG metasearch (see searxng/docker-compose.yml) behind the
 # web_search tool. Runs on the host like Hindsight/Iris, so the same URL
 # works from a local run and from the pod.
-SEARXNG_URL = os.environ.get("SEARXNG_URL", "http://192.168.1.157:8180")
+SEARXNG_URL = os.environ.get("SEARXNG_URL", "http://100.110.64.46:8180")
 
 # The read-only host status service (statusd/homelab_status.py) behind the
 # System page, plus Kavita and images-after-dark, which the page only
 # health-checks.
-SYSTEM_STATUS_URL = os.environ.get("SYSTEM_STATUS_URL", "http://192.168.1.157:8190")
-KAVITA_URL = os.environ.get("KAVITA_URL", "http://192.168.1.157:5000")
-IMAGES_AFTER_DARK_URL = os.environ.get("IMAGES_AFTER_DARK_URL", "http://192.168.1.157:8200")
+SYSTEM_STATUS_URL = os.environ.get("SYSTEM_STATUS_URL", "http://100.110.64.46:8190")
+KAVITA_URL = os.environ.get("KAVITA_URL", "http://100.110.64.46:5000")
+IMAGES_AFTER_DARK_URL = os.environ.get("IMAGES_AFTER_DARK_URL", "http://100.110.64.46:8200")
 
 DB_PATH = os.environ.get("DB_PATH", "./naradi.db")
 
@@ -60,27 +60,27 @@ DB_PATH = os.environ.get("DB_PATH", "./naradi.db")
 UPLOADS_DIR = os.environ.get("UPLOADS_DIR", os.path.join(os.path.dirname(DB_PATH) or ".", "uploads"))
 
 # Bare-metal on the host, not K3s (like Iris) — embedding needs the GPU,
-# and the cluster has no device plugin for it. Reached by LAN IP:port,
+# and the cluster has no device plugin for it. Reached by Tailscale IP:port,
 # same as IRIS_URL above. On-demand repo research/indexing, not a
 # background sync — see its own README for why that's a deliberately
 # different shape from Athenaeum's hourly vault sync.
-CODEBASE_SEARCHER_URL = os.environ.get("CODEBASE_SEARCHER_URL", "http://192.168.1.157:8300")
+CODEBASE_SEARCHER_URL = os.environ.get("CODEBASE_SEARCHER_URL", "http://100.110.64.46:8300")
 
 # Owns the Obsidian vault's write clone, deploy key, write limits and audit
 # log (a small FastAPI service, bare-metal like the two above). Every vault
 # read/write Naradi does -- notes, suggestions, daily-note log -- goes
 # through it; CodebaseSearcher used to be that and no longer is.
-VAULT_KEEPER_URL = os.environ.get("VAULT_KEEPER_URL", "http://192.168.1.157:8310")
+VAULT_KEEPER_URL = os.environ.get("VAULT_KEEPER_URL", "http://100.110.64.46:8310")
 
 # The audioforge job server (audio-scripts), bare-metal on the host: stem splits
 # and MIDI by chat (app/audio_jobs.py). Without a token those are off.
-AUDIOFORGE_URL = os.environ.get("AUDIOFORGE_URL", "http://192.168.1.157:8320").rstrip("/")
+AUDIOFORGE_URL = os.environ.get("AUDIOFORGE_URL", "http://100.110.64.46:8320").rstrip("/")
 AUDIOFORGE_TOKEN = os.environ.get("AUDIOFORGE_TOKEN", "").strip()
 
 # Otrera, the workout app, where activities (walks, rides) are logged; Naradi
 # only reads them (app/activities.py), with a token of scope "read". Without a
 # token they show as unavailable.
-OTRERA_URL = os.environ.get("OTRERA_URL", "http://192.168.1.157:30090").rstrip("/")
+OTRERA_URL = os.environ.get("OTRERA_URL", "http://100.110.64.46:30090").rstrip("/")
 OTRERA_TOKEN = os.environ.get("OTRERA_TOKEN", "").strip()
 
 # Obsidian's daily notes, "<folder>/YYYY/MM/YYYY-MM-DD.md" (app/daily_import.py).

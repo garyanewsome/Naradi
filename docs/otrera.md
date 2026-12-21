@@ -72,7 +72,7 @@ an older session's sets for up to an hour unless its totals change.
 ## Configuration
 
 - `OTRERA_URL`: where Otrera is. Set in `k8s/naradi-api.yaml`; a local run
-  defaults to `http://192.168.1.157:30090`.
+  defaults to `http://100.110.64.46:30090`.
 - `OTRERA_TOKEN`: the token above. Without it, activities show as unavailable
   and lifting comes from Naradi's own records only.
 
