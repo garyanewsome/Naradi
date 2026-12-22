@@ -1,3 +1,6 @@
+import json
+import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -40,6 +43,69 @@ class VaultKeeperCheckTest(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertIn("Permission denied", result["text"])
         self.assertEqual(get.call_count, 2)
+
+
+def _job(scheduled, succeeded, **extra):
+    return {"name": "vault-sync", "suspended": False, "active": 0,
+            "last_schedule_age_seconds": scheduled, "last_success_age_seconds": succeeded, **extra}
+
+
+class HostCheckTest(unittest.TestCase):
+    def run_check(self, status):
+        with mock.patch.object(health_checks.httpx, "get") as get:
+            get.return_value.json.return_value = status
+            return health_checks._check_host()
+
+    def test_healthy_host_is_quiet_about_old_failed_pods(self):
+        status = {
+            "k3s": {"cronjobs": [_job(600, 590)], "pods": [{"name": "old", "ok": False, "phase": "Failed"}]},
+            "services": [{"name": "k3s", "state": "active"}],
+            "docker": {"containers": [{"name": "kavita", "state": "running"}]},
+            "disks": [{"mount": "/", "used": 1, "total": 10}],
+        }
+        self.assertTrue(self.run_check(status)["ok"])
+
+    def test_lists_every_problem(self):
+        status = {
+            "k3s": {"cronjobs": [_job(3600, 7200)],
+                    "pods": [{"name": "api", "ok": False, "phase": "Pending", "reason": "ErrImageNeverPull"}]},
+            "services": [{"name": "ollama", "state": "failed"}],
+            "docker": {"containers": [{"name": "kavita", "state": "exited"}]},
+            "disks": [{"mount": "/mnt/storage", "used": 95, "total": 100}],
+        }
+        text = self.run_check(status)["text"]
+        for part in ("vault-sync failed", "ErrImageNeverPull", "ollama is failed", "kavita is exited", "/mnt/storage"):
+            self.assertIn(part, text)
+
+    def test_job_still_running_is_not_a_failure(self):
+        self.assertEqual(health_checks._job_problems({"k3s": {"cronjobs": [_job(30, 3630, active=1)]}}), [])
+
+    def test_job_that_stopped_being_scheduled(self):
+        problems = health_checks._job_problems({"k3s": {"cronjobs": [_job(200000, 199990)]}})
+        self.assertIn("hasn't run", problems[0])
+
+
+class DataBackupCheckTest(unittest.TestCase):
+    def run_check(self, status):
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
+            json.dump(status, f)
+            f.flush()
+            with mock.patch.object(health_checks, "BACKUP_STATUS_FILE", f.name):
+                return health_checks._check_data_backup()
+
+    def test_recent_success(self):
+        self.assertTrue(self.run_check({"finished_at": time.time(), "failed": []})["ok"])
+
+    def test_failure_is_named(self):
+        result = self.run_check({"finished_at": time.time(), "failed": ["Hindsight memory"]})
+        self.assertIn("Hindsight memory", result["text"])
+
+    def test_old_backup(self):
+        self.assertFalse(self.run_check({"finished_at": time.time() - 200000, "failed": []})["ok"])
+
+    def test_never_run(self):
+        with mock.patch.object(health_checks, "BACKUP_STATUS_FILE", "/nonexistent/status.json"):
+            self.assertIn("never run", health_checks._check_data_backup()["text"])
 
 
 if __name__ == "__main__":

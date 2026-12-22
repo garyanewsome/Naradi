@@ -8,25 +8,46 @@ from Ollama. The checks here exercise the failing path itself:
 - every model Naradi is configured to use is actually installed in Ollama;
 - vault-keeper can reach the vault's git remote with its deploy key;
 - Hindsight can run its own fact extraction end to end. This uses its
-  dry-run-extract endpoint, which calls the LLM but stores nothing.
+  dry-run-extract endpoint, which calls the LLM but stores nothing;
+- on the host (through the status service): scheduled jobs are succeeding,
+  nothing is down and no disk is nearly full;
+- the data backup (scripts/backup-data.py) ran and succeeded.
 
 The extraction check takes ~15s and loads a model, so it runs on a timer in
 a background thread and callers read the last result.
 """
 
+import json
 import logging
+import os
 import threading
 import time
 
 import httpx
 
-from app.config import AUDIO_MODEL, CHAT_MODEL, HINDSIGHT_BANK_ID, HINDSIGHT_URL, OLLAMA_HOST, VAULT_KEEPER_URL
+from app.config import (
+    AUDIO_MODEL,
+    CHAT_MODEL,
+    DB_PATH,
+    HINDSIGHT_BANK_ID,
+    HINDSIGHT_URL,
+    OLLAMA_HOST,
+    SYSTEM_STATUS_URL,
+    VAULT_KEEPER_URL,
+)
 
 logger = logging.getLogger("naradi")
 
 INTERVAL_SECONDS = 30 * 60
 EXTRACT_TIMEOUT = 120.0
 VAULT_RETRY_DELAY = 30.0
+DAY = 24 * 3600
+# Every scheduled job here runs at least daily.
+JOB_OVERDUE_SECONDS = DAY + 2 * 3600
+# How long a job may take before "started but not succeeded" counts as failed.
+JOB_GRACE_SECONDS = 15 * 60
+BACKUP_STATUS_FILE = os.path.join(os.path.dirname(DB_PATH) or ".", "backup-status.json")
+DISK_FULL_FRACTION = 0.9
 CANARY_TEXT = "Gary decided on 2026-01-15 to use CMake for the build system."
 
 _lock = threading.Lock()
@@ -90,10 +111,79 @@ def _check_vault_keeper() -> dict:
     return _ask_vault_keeper()
 
 
+def _job_problems(status: dict) -> list[str]:
+    k3s = status.get("k3s") or {}
+    if k3s.get("error"):
+        return [f"can't read the cluster ({k3s['error']})"]
+    problems = []
+    for job in k3s.get("cronjobs", []):
+        scheduled, succeeded = job.get("last_schedule_age_seconds"), job.get("last_success_age_seconds")
+        if job.get("suspended") or scheduled is None:
+            continue
+        if scheduled > JOB_OVERDUE_SECONDS:
+            problems.append(f"{job['name']} hasn't run for over a day")
+        elif (scheduled > JOB_GRACE_SECONDS or not job.get("active")) and (
+            succeeded is None or succeeded - scheduled > JOB_GRACE_SECONDS
+        ):
+            problems.append(f"{job['name']} failed on its last run")
+    return problems
+
+
+def _host_problems(status: dict) -> list[str]:
+    problems = []
+    # Failed pods are left over from past job runs; the jobs check covers those.
+    for pod in (status.get("k3s") or {}).get("pods", []):
+        if not pod["ok"] and pod["phase"] != "Failed":
+            problems.append(f"pod {pod['name']} is {pod.get('reason') or pod['phase']}")
+    for unit in status.get("services") or []:
+        if unit.get("state") != "active":
+            problems.append(f"service {unit['name']} is {unit.get('state')}")
+    for c in (status.get("docker") or {}).get("containers", []):
+        if c["state"] != "running" or c.get("unhealthy"):
+            problems.append(f"container {c['name']} is {'unhealthy' if c.get('unhealthy') else c['state']}")
+    disks = status.get("disks")
+    for disk in disks if isinstance(disks, list) else []:
+        if disk["used"] >= DISK_FULL_FRACTION * disk["total"]:
+            problems.append(f"disk {disk['mount']} is over {round(DISK_FULL_FRACTION * 100)}% full")
+    return problems
+
+
+def _check_host() -> dict:
+    try:
+        resp = httpx.get(f"{SYSTEM_STATUS_URL}/status", timeout=20.0)
+        resp.raise_for_status()
+        status = resp.json()
+    except Exception as exc:
+        return {"ok": False, "text": f"Homelab status service didn't respond ({type(exc).__name__})"}
+    problems = _job_problems(status) + _host_problems(status)
+    if problems:
+        return {"ok": False, "text": "Homelab: " + "; ".join(problems)}
+    return {"ok": True, "text": "Jobs, services and disks are fine"}
+
+
+def _check_data_backup() -> dict:
+    try:
+        with open(BACKUP_STATUS_FILE) as f:
+            status = json.load(f)
+        age = time.time() - status["finished_at"]
+        failed = status["failed"]
+    except FileNotFoundError:
+        return {"ok": False, "text": "The Naradi and Hindsight backup has never run"}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return {"ok": False, "text": f"Can't read the backup status ({type(exc).__name__})"}
+    if failed:
+        return {"ok": False, "text": f"Last night's backup failed for: {', '.join(failed)}"}
+    if age > JOB_OVERDUE_SECONDS:
+        return {"ok": False, "text": "The Naradi and Hindsight backup hasn't run for over a day"}
+    return {"ok": True, "text": "Data backup is current"}
+
+
 CHECKS = {
     "models": _check_models,
     "vault_keeper": _check_vault_keeper,
     "hindsight_extraction": _check_hindsight_extraction,
+    "host": _check_host,
+    "data_backup": _check_data_backup,
 }
 
 
