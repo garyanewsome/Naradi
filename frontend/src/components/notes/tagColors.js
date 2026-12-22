@@ -6,7 +6,7 @@ export const TAG_COLORS = {
   yellow: '#ffe81a',
   green: '#39ff14',
   teal: '#1affd5',
-  blue: '#2ee6ff',
+  blue: '#2e8bff',
   purple: '#b46bff',
   pink: '#ff4fc0',
 };
