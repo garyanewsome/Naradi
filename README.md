@@ -170,6 +170,12 @@ kubectl exec -i deploy/planner-postgres -- sh -c \
 
 To redeploy after a code change: `./deploy.sh` — builds the image, reimports it into K3s, and restarts the deployment.
 
+## Backups, alerts and firewall
+
+- `scripts/backup-data.py` backs up what the Postgres CronJobs don't: Naradi's SQLite database and uploads (`/mnt/storage/naradi-backups`) and Hindsight's database (`/mnt/storage/hindsight-backups`), keeping 7. It runs from the homelab user's crontab at 03:45, from a copy in `~/backup/`; copy it there again after changing it. All backups are still on the same drive as the data.
+- The Today page warns when a scheduled job fails or stops running, a service, container or pod is down, a disk passes 90%, or the backup above fails (`app/health_checks.py`, checked every 30 minutes).
+- `sudo scripts/enable-firewall.sh` turns on ufw, with a 10-minute automatic rollback.
+
 ## Reliability
 
 Reported live: "every page... if idle too long or sometimes on a restart it just seems stuck," fixed with two changes on either side of the connection:
