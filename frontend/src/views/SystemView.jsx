@@ -84,6 +84,8 @@ function findIssues(data) {
     }
     for (const c of docker?.containers || []) {
       if (c.state === 'created') continue; // made on purpose, never meant to run
+      // Wolf makes a throwaway container per game session; a stopped one just means it was closed.
+      if (c.state === 'exited' && /^(WolfLutris|Wolf-UI)_/.test(c.name)) continue;
       if (c.state !== 'running') issues.push({ level: 'bad', text: `Container ${c.name} is ${c.state}` });
       else if (c.unhealthy) issues.push({ level: 'bad', text: `Container ${c.name} is unhealthy` });
     }
