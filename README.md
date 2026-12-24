@@ -141,6 +141,7 @@ Runs in K3s:
 - `k8s/naradi-pv.yaml` — PersistentVolume/Claim for the conversation database
 - `k8s/planner-postgres.yaml` — Deployment + Service + PersistentVolume/Claim for the `planner` Postgres (tasks/habits)
 - `k8s/planner-postgres-backup-cronjob.yaml` — daily `pg_dump` of the planner Postgres to `/mnt/storage/planner-backups`, keeping the last 7 (plain `.sql` files, not `pg_dump`'s custom format — a backup should be a file you can read and `psql <` without needing `pg_restore`). Exists because a bad migration guard once silently dropped the tasks table on a routine deploy with nothing to recover from — see git history on `planner_db.py` if curious. Has explicit `activeDeadlineSeconds` + history limits from the start, learned from the vault-sync incident (a hung CronJob run with neither will pile up stuck job objects forever instead of just failing).
+- `scripts/backup-data.py` — nightly on the host (crontab): the rest of the data, settings, secrets and database roles, then a copy of all backup folders to the system drive. To restore a Postgres dump on a new server, load the newest `host-backups/roles-*.sql` first, then the database's own `.sql`.
 
 Reaches Athenaeum over in-cluster service DNS (`http://athenaeum-api:8000`) and Iris directly by host IP:port (Iris runs bare-metal, not in K3s — see Iris' own README). Reaches `planner-postgres` over in-cluster DNS too.
 

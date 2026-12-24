@@ -113,6 +113,18 @@ def cluster_secrets(path):
                        stdout=out, check=True, timeout=120, env=env)
 
 
+def database_roles(path):
+    """The dumps of each database grant to roles they don't create, so a restore
+    onto a new server needs these first."""
+    env = dict(os.environ, KUBECONFIG=os.path.expanduser("~/.kube/config"))
+    with open(path, "wb") as out:
+        subprocess.run(["/usr/local/bin/k3s", "kubectl", "exec", "deploy/planner-postgres", "--", "sh", "-c",
+                        'exec pg_dumpall --roles-only -U "$POSTGRES_USER"'],
+                       stdout=out, check=True, timeout=300, env=env)
+    if os.path.getsize(path) == 0:
+        raise RuntimeError("empty dump")
+
+
 def mirror():
     """Copies the backup folders to the system drive, so losing the storage
     drive doesn't take the data and its backups together. Not an off-site copy."""
@@ -142,6 +154,7 @@ def main():
         "Hindsight memory": (f"{STORAGE}/hindsight-backups", "hindsight-", ".sql", hindsight),
         "Kavita database": (f"{STORAGE}/host-backups", "kavita-", ".db", kavita_db),
         "Server settings": (f"{STORAGE}/host-backups", "config-", ".tar.gz", host_files),
+        "Database roles": (f"{STORAGE}/host-backups", "roles-", ".sql", database_roles),
         "Cluster secrets": (f"{STORAGE}/host-backups", "secrets-", ".yaml", cluster_secrets),
     }
     failed = []
