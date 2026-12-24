@@ -26,9 +26,11 @@ import time
 import httpx
 
 from app.config import (
+    ALERT_URL,
     AUDIO_MODEL,
     CHAT_MODEL,
     DB_PATH,
+    HEALTH_PING_URL,
     HINDSIGHT_BANK_ID,
     HINDSIGHT_URL,
     OLLAMA_HOST,
@@ -118,6 +120,8 @@ def _job_problems(status: dict) -> list[str]:
     k3s = status.get("k3s") or {}
     if k3s.get("error"):
         return [f"can't read the cluster ({k3s['error']})"]
+    if k3s.get("cronjobs_error"):
+        return [f"can't read the scheduled jobs ({k3s['cronjobs_error']})"]
     problems = []
     for job in k3s.get("cronjobs", []):
         scheduled, succeeded = job.get("last_schedule_age_seconds"), job.get("last_success_age_seconds")
@@ -138,7 +142,14 @@ def _host_problems(status: dict) -> list[str]:
     for pod in (status.get("k3s") or {}).get("pods", []):
         if not pod["ok"] and pod["phase"] != "Failed":
             problems.append(f"pod {pod['name']} is {pod.get('reason') or pod['phase']}")
-    for unit in status.get("services") or []:
+    # A section the status service couldn't read comes back as {"error": ...};
+    # that is not the same as nothing being wrong.
+    for section, what in (("services", "services"), ("docker", "containers"), ("disks", "disks")):
+        value = status.get(section)
+        if isinstance(value, dict) and value.get("error"):
+            problems.append(f"can't check the {what} ({value['error']})")
+    services = status.get("services")
+    for unit in services if isinstance(services, list) else []:
         if unit.get("state") != "active":
             problems.append(f"service {unit['name']} is {unit.get('state')}")
     for c in (status.get("docker") or {}).get("containers", []):
@@ -192,6 +203,28 @@ CHECKS = {
 }
 
 
+def _send_alert(text: str) -> None:
+    """Pushes a new problem out of the app, if ALERT_URL is set. The body is
+    plain text, which ntfy and most webhook receivers accept."""
+    if not ALERT_URL:
+        return
+    try:
+        httpx.post(ALERT_URL, content=f"Naradi: {text}".encode(), timeout=10.0).raise_for_status()
+    except Exception as exc:
+        logger.warning("couldn't send an alert (%s)", type(exc).__name__)
+
+
+def _ping() -> None:
+    """Tells an outside watcher this machine is still running, if
+    HEALTH_PING_URL is set. The watcher raises the alarm when pings stop."""
+    if not HEALTH_PING_URL:
+        return
+    try:
+        httpx.get(HEALTH_PING_URL, timeout=10.0).raise_for_status()
+    except Exception as exc:
+        logger.warning("health ping failed (%s)", type(exc).__name__)
+
+
 def run_all() -> None:
     for name, fn in CHECKS.items():
         try:
@@ -201,9 +234,14 @@ def run_all() -> None:
             result = {"ok": False, "text": f"Check {name} crashed ({type(exc).__name__})"}
         result["checked_at"] = int(time.time())
         with _lock:
+            previous = _results.get(name)
             _results[name] = result
         if not result["ok"]:
             logger.warning("health check %s failed: %s", name, result["text"])
+            # Only when it starts failing or the reason changes, not every run.
+            if previous is None or previous["ok"] or previous["text"] != result["text"]:
+                _send_alert(result["text"])
+    _ping()
 
 
 def _loop() -> None:

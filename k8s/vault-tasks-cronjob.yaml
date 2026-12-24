@@ -2,8 +2,7 @@
 # image itself: it needs planner Postgres access (same secret naradi-api
 # uses) and Athenaeum's /tasks over in-cluster DNS, nothing else.
 #
-# Note: deploy.sh does NOT `kubectl apply` manifests — after changing this
-# file, apply it by hand: kubectl apply -f k8s/vault-tasks-cronjob.yaml
+# deploy.sh applies this file.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -41,3 +40,11 @@ spec:
                     secretKeyRef:
                       name: planner-postgres-secret
                       key: naradi-db-url
+                - name: VAULT_KEEPER_URL
+                  value: "http://100.110.64.46:8310"
+                - name: SERVICES_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: homelab-services-token
+                      key: token
+                      optional: true

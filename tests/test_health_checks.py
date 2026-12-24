@@ -92,6 +92,29 @@ class HostCheckTest(unittest.TestCase):
         self.assertIn("hasn't run", problems[0])
 
 
+class UnreadableSectionTest(unittest.TestCase):
+    def test_a_section_that_could_not_be_read_is_a_problem(self):
+        status = {"docker": {"error": "permission denied"}, "services": {"error": "boom"}}
+        problems = "; ".join(health_checks._host_problems(status))
+        self.assertIn("containers", problems)
+        self.assertIn("services", problems)
+
+    def test_unreadable_jobs_are_a_problem(self):
+        status = {"k3s": {"pods": [], "cronjobs": [], "cronjobs_error": "no"}}
+        self.assertIn("scheduled jobs", health_checks._job_problems(status)[0])
+
+
+class AlertTest(unittest.TestCase):
+    def test_sends_once_until_the_problem_changes(self):
+        results = iter([{"ok": False, "text": "a"}, {"ok": False, "text": "a"}, {"ok": False, "text": "b"}])
+        with mock.patch.object(health_checks, "CHECKS", {"x": lambda: next(results)}), \
+                mock.patch.dict(health_checks._results, clear=True), \
+                mock.patch.object(health_checks, "_send_alert") as send:
+            for _ in range(3):
+                health_checks.run_all()
+        self.assertEqual([c.args[0] for c in send.call_args_list], ["a", "b"])
+
+
 class DataBackupCheckTest(unittest.TestCase):
     def run_check(self, status):
         with tempfile.NamedTemporaryFile("w", suffix=".json") as f:

@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from app.config import (
+    SERVICES_HEADERS,
     APP_TIMEZONE,
     ATHENAEUM_HOST_HEADER,
     ATHENAEUM_URL,
@@ -83,7 +84,7 @@ def write_vault_note(folder: str, filename: str, content: str | None = None, con
             raise ValueError("No previous assistant message found in this conversation to save — pass content explicitly.")
 
     response = httpx.post(
-        f"{VAULT_KEEPER_URL}/write_note",
+        f"{VAULT_KEEPER_URL}/write_note", headers=SERVICES_HEADERS,
         json={"folder": folder, "filename": filename, "content": content},
         timeout=30.0,
     )
@@ -101,7 +102,7 @@ def write_vault_note(folder: str, filename: str, content: str | None = None, con
 def read_vault_note(path: str) -> str:
     # The note's whole current text. search_vault only returns snippets, so
     # this is what makes an accurate suggest_vault_edit possible.
-    response = httpx.post(f"{VAULT_KEEPER_URL}/read_note", json={"path": path}, timeout=30.0)
+    response = httpx.post(f"{VAULT_KEEPER_URL}/read_note", headers=SERVICES_HEADERS, json={"path": path}, timeout=30.0)
     if response.status_code in (403, 404):
         return f"Can't read it: {response.json().get('detail', 'not found')}"
     response.raise_for_status()
@@ -114,7 +115,7 @@ def suggest_vault_edit(path: str, proposed_content: str, reason: str) -> str:
     # user to review in Obsidian. proposed_content is the note's *whole*
     # new text, since vault-keeper diffs it against the current file.
     response = httpx.post(
-        f"{VAULT_KEEPER_URL}/suggest_edit",
+        f"{VAULT_KEEPER_URL}/suggest_edit", headers=SERVICES_HEADERS,
         json={"path": path, "proposed_content": proposed_content, "reason": reason},
         timeout=30.0,
     )
@@ -134,7 +135,7 @@ def log_to_daily_note(text: str) -> str:
     # supplies the user's local date and time (it only knows UTC).
     now = _local_now()
     response = httpx.post(
-        f"{VAULT_KEEPER_URL}/daily/append",
+        f"{VAULT_KEEPER_URL}/daily/append", headers=SERVICES_HEADERS,
         json={"text": text, "date": now.date().isoformat(), "time": now.strftime("%H:%M")},
         timeout=60.0,
     )
@@ -155,7 +156,7 @@ def add_to_backlog(text: str, column: str = "Ideas") -> str:
     # /backlog/add: add-only, Ideas, Backlog, Ready or Bugs, no duplicates). Moving or
     # finishing cards is not possible from here by design.
     response = httpx.post(
-        f"{VAULT_KEEPER_URL}/backlog/add",
+        f"{VAULT_KEEPER_URL}/backlog/add", headers=SERVICES_HEADERS,
         json={"text": text, "column": column or None},
         timeout=60.0,
     )
@@ -172,7 +173,7 @@ def read_daily_note() -> str:
     # Today's whole daily note, so the model can answer from it or avoid
     # logging something that is already there.
     response = httpx.post(
-        f"{VAULT_KEEPER_URL}/daily/read", json={"date": _local_now().date().isoformat()}, timeout=30.0
+        f"{VAULT_KEEPER_URL}/daily/read", headers=SERVICES_HEADERS, json={"date": _local_now().date().isoformat()}, timeout=30.0
     )
     response.raise_for_status()
     data = response.json()

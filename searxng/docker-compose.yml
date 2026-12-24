@@ -16,7 +16,7 @@ services:
     container_name: searxng
     restart: unless-stopped
     ports:
-      - "8180:8080"
+      - "100.110.64.46:8180:8080"
     environment:
       - SEARXNG_SECRET=${SEARXNG_SECRET}
       - SEARXNG_BASE_URL=http://localhost:8180/

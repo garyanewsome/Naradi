@@ -30,7 +30,7 @@ STORAGE_ROOT = os.environ.get("STORAGE_ROOT", "/mnt/storage")
 BACKUP_DIR = os.environ.get("BACKUP_DIR", "/mnt/storage/planner-backups")
 K3S = os.environ.get("K3S_BIN", "/usr/local/bin/k3s")
 SYSTEMD_UNITS = [
-    "ollama", "iris", "codebase-searcher", "vault-keeper", "images-after-dark",
+    "ollama", "iris", "codebase-searcher", "vault-keeper", "images-after-dark", "audio-tool-belt",
     "k3s", "docker", "smbd", "tailscaled", "cron",
 ]
 CACHE_SECONDS = 5
@@ -385,12 +385,12 @@ def k3s() -> dict:
     except ValueError:
         return {"error": "couldn't read kubectl output"}
     ok, out = run(["sudo", "-n", K3S, "kubectl", "get", "cronjobs", "-A", "-o", "json"], timeout=15)
-    cronjobs = []
-    if ok:
-        try:
-            cronjobs = summarize_cronjobs(json.loads(out))
-        except ValueError:
-            pass
+    if not ok:
+        return {"pods": pods, "cronjobs": [], "cronjobs_error": out.splitlines()[0] if out else "kubectl failed"}
+    try:
+        cronjobs = summarize_cronjobs(json.loads(out))
+    except ValueError:
+        return {"pods": pods, "cronjobs": [], "cronjobs_error": "couldn't read kubectl output"}
     return {"pods": pods, "cronjobs": cronjobs}
 
 

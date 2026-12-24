@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 import httpx
 
-from app.config import VAULT_KEEPER_URL
+from app.config import VAULT_KEEPER_URL, SERVICES_HEADERS
 
 logger = logging.getLogger("naradi")
 
@@ -46,7 +46,7 @@ def fetch(week_start: date) -> list[dict]:
     days = [week_start + timedelta(days=n) for n in range(7)]
     paths = {f"{folder}/{day.isoformat()}.md": (day, kind) for day in days for kind, folder in FOLDERS}
     try:
-        response = httpx.post(f"{VAULT_KEEPER_URL}/read_notes", json={"paths": list(paths)}, timeout=30.0)
+        response = httpx.post(f"{VAULT_KEEPER_URL}/read_notes", headers=SERVICES_HEADERS, json={"paths": list(paths)}, timeout=30.0)
         response.raise_for_status()
         notes = response.json()["notes"]
     except Exception as exc:

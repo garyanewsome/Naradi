@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app import daily_log, daily_note
 from app.planner import core
-from app.config import DAILY_NOTES_FOLDER, VAULT_KEEPER_URL
+from app.config import DAILY_NOTES_FOLDER, VAULT_KEEPER_URL, SERVICES_HEADERS
 
 router = APIRouter()
 
@@ -30,7 +30,7 @@ def note_path(day: datetime.date) -> str:
 
 def fetch(days: list[datetime.date]) -> dict[datetime.date, str]:
     paths = {note_path(day): day for day in days}
-    response = httpx.post(f"{VAULT_KEEPER_URL}/read_notes", json={"paths": list(paths)}, timeout=120.0)
+    response = httpx.post(f"{VAULT_KEEPER_URL}/read_notes", headers=SERVICES_HEADERS, json={"paths": list(paths)}, timeout=120.0)
     if response.status_code == 404:
         raise LookupError("vault-keeper needs updating before it can read daily notes")
     if response.status_code == 403:

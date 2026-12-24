@@ -61,6 +61,47 @@ spec:
               name: naradi-otrera-secret
               key: token
               optional: true
+        # The host's Tailscale address, which doesn't change.
+        - name: OLLAMA_HOST
+          value: "http://100.110.64.46:11434"
+        - name: IRIS_URL
+          value: "http://100.110.64.46:8100"
+        - name: HINDSIGHT_URL
+          value: "http://100.110.64.46:8888"
+        - name: SEARXNG_URL
+          value: "http://100.110.64.46:8180"
+        - name: SYSTEM_STATUS_URL
+          value: "http://100.110.64.46:8190"
+        - name: KAVITA_URL
+          value: "http://100.110.64.46:5000"
+        - name: IMAGES_AFTER_DARK_URL
+          value: "http://100.110.64.46:8200"
+        - name: CODEBASE_SEARCHER_URL
+          value: "http://100.110.64.46:8300"
+        - name: VAULT_KEEPER_URL
+          value: "http://100.110.64.46:8310"
+        - name: AUDIOFORGE_URL
+          value: "http://100.110.64.46:8320"
+        # Required by vault-keeper and CodebaseSearcher once the token exists.
+        - name: SERVICES_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: homelab-services-token
+              key: token
+              optional: true
+        # Optional push alerts and dead-man ping (see app/config.py).
+        - name: ALERT_URL
+          valueFrom:
+            secretKeyRef:
+              name: naradi-alerts-secret
+              key: alert-url
+              optional: true
+        - name: HEALTH_PING_URL
+          valueFrom:
+            secretKeyRef:
+              name: naradi-alerts-secret
+              key: ping-url
+              optional: true
         volumeMounts:
         - name: naradi-data
           mountPath: /data

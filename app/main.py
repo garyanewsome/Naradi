@@ -143,9 +143,18 @@ async def require_auth(request: Request, call_next):
 
 
 @app.post("/login")
-def login(request: LoginRequest):
+def login(request: LoginRequest, http_request: Request):
+    wait = auth.login_wait()
+    if wait:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many wrong passwords. Try again in a few minutes.",
+            headers={"Retry-After": str(wait)},
+        )
     if not auth.check_password(request.password):
+        auth.record_failed_login()
         raise HTTPException(status_code=401, detail="Incorrect password")
+    auth.clear_failed_logins()
     response = JSONResponse({"status": "ok"})
     response.set_cookie(
         auth.COOKIE_NAME,
@@ -153,6 +162,9 @@ def login(request: LoginRequest):
         max_age=auth.SESSION_LIFETIME_SECONDS,
         httponly=True,
         samesite="lax",
+        # Over https (Tailscale serve) the cookie is never sent in clear. The
+        # plain-http NodePort still has to work, so it isn't forced there.
+        secure=http_request.headers.get("x-forwarded-proto", http_request.url.scheme) == "https",
     )
     return response
 

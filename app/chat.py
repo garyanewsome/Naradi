@@ -6,7 +6,7 @@ import re
 
 import httpx
 
-from app.config import CHAT_MODEL, CODEBASE_SEARCHER_URL, IRIS_URL, OLLAMA_HOST, OLLAMA_NUM_CTX, SYSTEM_PROMPT
+from app.config import CHAT_MODEL, CODEBASE_SEARCHER_URL, IRIS_URL, OLLAMA_HOST, OLLAMA_NUM_CTX, SYSTEM_PROMPT, SERVICES_HEADERS
 from app import audio_jobs, chat_hooks, persona, save_guard
 from app.chat_domains import DOMAINS
 from app.tools import TOOL_HANDLERS, select_tools, with_audio_tools
@@ -55,7 +55,7 @@ async def _unload_codebase_searcher() -> None:
     before Ollama reloads the chat model for the follow-up reply."""
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.post(f"{CODEBASE_SEARCHER_URL}/unload")
+            response = await client.post(f"{CODEBASE_SEARCHER_URL}/unload", headers=SERVICES_HEADERS)
             response.raise_for_status()
     except Exception:
         logger.exception("Failed to unload CodebaseSearcher model after research_repo")

@@ -18,6 +18,7 @@ import httpx
 
 from app.planner import core
 from app.config import (
+    AUDIOFORGE_URL,
     ATHENAEUM_HOST_HEADER,
     ATHENAEUM_URL,
     CODEBASE_SEARCHER_URL,
@@ -69,6 +70,7 @@ def _probes() -> list[dict]:
         lambda: _http_probe("vault-keeper (vault writes)", f"{VAULT_KEEPER_URL}/health"),
         lambda: _http_probe("SearXNG (web search)", f"{SEARXNG_URL}/"),
         lambda: _http_probe("Kavita (library)", f"{KAVITA_URL}/api/health"),
+        lambda: _http_probe("audio-tool-belt (stems and MIDI)", f"{AUDIOFORGE_URL}/health"),
         _postgres_probe,
     ]
     with ThreadPoolExecutor(max_workers=len(jobs)) as pool:

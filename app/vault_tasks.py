@@ -23,7 +23,7 @@ import httpx
 
 from app.planner import core
 from app.planner import todo as planner_todo
-from app.config import ATHENAEUM_HOST_HEADER, ATHENAEUM_URL, VAULT_KEEPER_URL
+from app.config import ATHENAEUM_HOST_HEADER, ATHENAEUM_URL, VAULT_KEEPER_URL, SERVICES_HEADERS
 
 LIST_NAME = "Inbox"
 
@@ -58,7 +58,7 @@ def fetch_vault_tasks(extra_files: list[str]) -> list[dict]:
 
 def add_to_backlog(text: str) -> bool:
     """True if the backlog now has this card (added, or already there)."""
-    response = httpx.post(f"{VAULT_KEEPER_URL}/backlog/add", json={"text": text, "source": "naradi"}, timeout=60.0)
+    response = httpx.post(f"{VAULT_KEEPER_URL}/backlog/add", headers=SERVICES_HEADERS, json={"text": text, "source": "naradi"}, timeout=60.0)
     response.raise_for_status()
     return True
 
