@@ -77,6 +77,13 @@ class HostCheckTest(unittest.TestCase):
         for part in ("vault-sync failed", "ErrImageNeverPull", "ollama is failed", "kavita is exited", "/mnt/storage"):
             self.assertIn(part, text)
 
+    def test_closed_wolf_session_is_not_a_problem(self):
+        status = {"docker": {"containers": [
+            {"name": "WolfLutris_16aadd53", "state": "exited"},
+            {"name": "Wolf-UI_5015", "state": "exited"},
+        ]}}
+        self.assertTrue(self.run_check(status)["ok"])
+
     def test_job_still_running_is_not_a_failure(self):
         self.assertEqual(health_checks._job_problems({"k3s": {"cronjobs": [_job(30, 3630, active=1)]}}), [])
 
