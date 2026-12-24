@@ -48,6 +48,9 @@ JOB_OVERDUE_SECONDS = DAY + 2 * 3600
 JOB_GRACE_SECONDS = 15 * 60
 BACKUP_STATUS_FILE = os.path.join(os.path.dirname(DB_PATH) or ".", "backup-status.json")
 DISK_FULL_FRACTION = 0.9
+# Wolf makes a throwaway container per game session; a stopped one just means it
+# was closed. SystemView.jsx has the same rule.
+WOLF_SESSION_PREFIXES = ("WolfLutris_", "Wolf-UI_")
 CANARY_TEXT = "Gary decided on 2026-01-15 to use CMake for the build system."
 
 _lock = threading.Lock()
@@ -139,6 +142,8 @@ def _host_problems(status: dict) -> list[str]:
         if unit.get("state") != "active":
             problems.append(f"service {unit['name']} is {unit.get('state')}")
     for c in (status.get("docker") or {}).get("containers", []):
+        if c["state"] == "exited" and c["name"].startswith(WOLF_SESSION_PREFIXES):
+            continue
         if c["state"] != "running" or c.get("unhealthy"):
             problems.append(f"container {c['name']} is {'unhealthy' if c.get('unhealthy') else c['state']}")
     disks = status.get("disks")
