@@ -157,6 +157,9 @@ def _host_problems(status: dict) -> list[str]:
             continue
         if c["state"] != "running" or c.get("unhealthy"):
             problems.append(f"container {c['name']} is {'unhealthy' if c.get('unhealthy') else c['state']}")
+    warnings = status.get("smart_warnings")
+    for warning in warnings if isinstance(warnings, list) else []:
+        problems.append(f"drive warning: {warning}")
     disks = status.get("disks")
     for disk in disks if isinstance(disks, list) else []:
         if disk["used"] >= DISK_FULL_FRACTION * disk["total"]:

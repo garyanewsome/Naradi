@@ -33,6 +33,7 @@ SYSTEMD_UNITS = [
     "ollama", "iris", "codebase-searcher", "vault-keeper", "images-after-dark", "audio-tool-belt",
     "k3s", "docker", "smbd", "tailscaled", "cron",
 ]
+SMART_WARNINGS = os.environ.get("SMART_WARNINGS", "/var/lib/homelab/smart-warnings")
 CACHE_SECONDS = 5
 DU_REFRESH_SECONDS = 600
 REAL_FSTYPES = {"ext4", "xfs", "btrfs", "zfs", "f2fs", "ext3"}
@@ -219,6 +220,16 @@ def backups() -> dict:
         "count": len(files),
         "latest": {"name": name, "bytes": size, "age_seconds": int(time.time() - mtime)},
     }
+
+
+def smart_warnings() -> list[str]:
+    """Drive problems smartd has reported (it appends to this file). Empty the
+    file once a drive has been dealt with."""
+    try:
+        with open(SMART_WARNINGS) as f:
+            return [line.strip() for line in f if line.strip()][-5:]
+    except FileNotFoundError:
+        return []
 
 
 # ---- gpu ------------------------------------------------------------------
@@ -410,6 +421,7 @@ def collect() -> dict:
             "services": pool.submit(systemd_units),
             "k3s": pool.submit(k3s),
             "backups": pool.submit(backups),
+            "smart_warnings": pool.submit(smart_warnings),
         }
         result = {}
         for key, fut in futures.items():

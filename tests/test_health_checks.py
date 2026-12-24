@@ -99,6 +99,10 @@ class UnreadableSectionTest(unittest.TestCase):
         self.assertIn("containers", problems)
         self.assertIn("services", problems)
 
+    def test_drive_warnings_are_problems(self):
+        problems = health_checks._host_problems({"smart_warnings": ["2026-12-24 /dev/nvme0: Health"]})
+        self.assertIn("nvme0", problems[0])
+
     def test_unreadable_jobs_are_a_problem(self):
         status = {"k3s": {"pods": [], "cronjobs": [], "cronjobs_error": "no"}}
         self.assertIn("scheduled jobs", health_checks._job_problems(status)[0])
