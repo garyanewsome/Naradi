@@ -20,6 +20,29 @@ COOKIE_NAME = "naradi_session"
 SESSION_LIFETIME_SECONDS = 90 * 24 * 60 * 60  # 90 days — a phone shouldn't need re-login every visit
 
 
+# Wrong passwords allowed in the window, from everyone together: there is one
+# user, and addresses behind a proxy are not to be trusted.
+LOGIN_TRIES, LOGIN_WINDOW_SECONDS = 5, 300
+_failed_logins: list[float] = []
+
+
+def login_wait() -> int:
+    """Seconds until another password may be tried, or 0."""
+    now = time.monotonic()
+    _failed_logins[:] = [at for at in _failed_logins if now - at < LOGIN_WINDOW_SECONDS]
+    if len(_failed_logins) < LOGIN_TRIES:
+        return 0
+    return int(LOGIN_WINDOW_SECONDS - (now - _failed_logins[0])) + 1
+
+
+def record_failed_login() -> None:
+    _failed_logins.append(time.monotonic())
+
+
+def clear_failed_logins() -> None:
+    _failed_logins.clear()
+
+
 def _sign(expiry: str) -> str:
     return hmac.new(SESSION_SECRET.encode(), expiry.encode(), sha256).hexdigest()
 

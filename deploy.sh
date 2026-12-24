@@ -23,5 +23,9 @@ sudo k3s ctr images rm docker.io/library/naradi:latest || true
 sudo k3s ctr images import naradi.tar
 rm -f naradi.tar
 
+# The app and its two jobs. The database and volume manifests are left to be
+# applied by hand: a change there restarts Postgres.
+kubectl apply -f k8s/naradi-api.yaml -f k8s/vault-tasks-cronjob.yaml -f k8s/planner-postgres-backup-cronjob.yaml
+
 kubectl rollout restart deployment naradi-api
 kubectl rollout status deployment naradi-api

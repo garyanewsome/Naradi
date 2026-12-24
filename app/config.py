@@ -72,6 +72,16 @@ CODEBASE_SEARCHER_URL = os.environ.get("CODEBASE_SEARCHER_URL", "http://100.110.
 # through it; CodebaseSearcher used to be that and no longer is.
 VAULT_KEEPER_URL = os.environ.get("VAULT_KEEPER_URL", "http://100.110.64.46:8310")
 
+# Optional, both off when empty. ALERT_URL gets a POST when a health check
+# starts failing; HEALTH_PING_URL gets a GET after every round of checks, so an
+# outside service can notice when the whole machine goes quiet.
+ALERT_URL = os.environ.get("ALERT_URL", "").strip()
+HEALTH_PING_URL = os.environ.get("HEALTH_PING_URL", "").strip()
+
+# Sent to vault-keeper and CodebaseSearcher, which require it once it is set.
+SERVICES_TOKEN = os.environ.get("SERVICES_TOKEN", "").strip()
+SERVICES_HEADERS = {"Authorization": f"Bearer {SERVICES_TOKEN}"} if SERVICES_TOKEN else {}
+
 # The audioforge job server (audio-scripts), bare-metal on the host: stem splits
 # and MIDI by chat (app/audio_jobs.py). Without a token those are off.
 AUDIOFORGE_URL = os.environ.get("AUDIOFORGE_URL", "http://100.110.64.46:8320").rstrip("/")

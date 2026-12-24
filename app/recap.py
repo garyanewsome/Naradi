@@ -19,7 +19,7 @@ from psycopg.types.json import Jsonb
 
 from app import dev_work, recap_facts
 from app.planner import core
-from app.config import CHAT_MODEL, OLLAMA_HOST, OLLAMA_NUM_CTX, RECAP_FOLDER, VAULT_KEEPER_URL
+from app.config import CHAT_MODEL, OLLAMA_HOST, OLLAMA_NUM_CTX, RECAP_FOLDER, VAULT_KEEPER_URL, SERVICES_HEADERS
 
 logger = logging.getLogger("naradi")
 router = APIRouter()
@@ -327,7 +327,7 @@ def save_to_vault(week_start: date) -> dict:
     path = error = None
     try:
         response = httpx.post(
-            f"{VAULT_KEEPER_URL}/write_note",
+            f"{VAULT_KEEPER_URL}/write_note", headers=SERVICES_HEADERS,
             json={
                 "folder": RECAP_FOLDER,
                 "filename": f"Week of {week_start.isoformat()}.md",

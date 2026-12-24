@@ -12,7 +12,7 @@ import re
 
 import httpx
 
-from app.config import VAULT_KEEPER_URL
+from app.config import VAULT_KEEPER_URL, SERVICES_HEADERS
 from app.planner import notes
 
 DEFAULT_FOLDER = "01 Naradi/Imported"
@@ -47,7 +47,7 @@ def export_note(note_id: int, folder: str | None = None, force: bool = False) ->
         content = f"{content.rstrip()}\n\n{' '.join('#' + tag for tag in note['tags'])}\n"
 
     response = httpx.post(
-        f"{VAULT_KEEPER_URL}/write_note",
+        f"{VAULT_KEEPER_URL}/write_note", headers=SERVICES_HEADERS,
         json={"folder": folder or DEFAULT_FOLDER, "filename": _filename(note["content"]), "content": content},
         timeout=30.0,
     )

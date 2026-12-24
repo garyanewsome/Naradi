@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.planner import core
-from app.config import ENTERTAINMENT_NOTE, VAULT_KEEPER_URL
+from app.config import ENTERTAINMENT_NOTE, VAULT_KEEPER_URL, SERVICES_HEADERS
 
 router = APIRouter()
 logger = logging.getLogger("naradi.entertainment")
@@ -209,7 +209,7 @@ def write_note(skip_empty: bool = False) -> bool:
         if skip_empty and not entries:
             return True
         response = httpx.post(
-            f"{VAULT_KEEPER_URL}/owned/write",
+            f"{VAULT_KEEPER_URL}/owned/write", headers=SERVICES_HEADERS,
             json={
                 "path": ENTERTAINMENT_NOTE,
                 "content": render(entries),

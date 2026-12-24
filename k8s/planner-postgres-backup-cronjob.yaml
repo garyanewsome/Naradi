@@ -65,9 +65,13 @@ spec:
                   KEEP=7
                   TIMESTAMP=$(date +%Y%m%d-%H%M%S)
                   FILE="/backups/planner-${TIMESTAMP}.sql"
-                  pg_dump -h planner-postgres -U naradi -d planner -f "$FILE"
+                  # Written under another name first, so a failed dump is never
+                  # counted as a backup or pushes a good one out.
+                  pg_dump -h planner-postgres -U naradi -d planner -f "$FILE.part"
+                  mv "$FILE.part" "$FILE"
                   echo "Backup written: $FILE"
                   cd /backups
+                  rm -f ./*.part
                   ls -t planner-*.sql 2>/dev/null | tail -n "+$((KEEP + 1))" | xargs -r rm --
                   echo "Backups kept: $(ls planner-*.sql 2>/dev/null | wc -l)"
               volumeMounts:

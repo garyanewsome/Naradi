@@ -5,6 +5,7 @@ import time
 import httpx
 
 from app.config import (
+    SERVICES_HEADERS,
     CODEBASE_SEARCHER_URL,
 )
 
@@ -52,11 +53,11 @@ def research_repo(repo: str, question: str | None = None, progress=None, **_igno
     Falls back to the old single blocking call if the service predates the
     job API, so the two can be deployed in either order."""
     start = httpx.post(
-        f"{CODEBASE_SEARCHER_URL}/research/start", json={"repo": repo, "question": question}, timeout=30.0
+        f"{CODEBASE_SEARCHER_URL}/research/start", headers=SERVICES_HEADERS, json={"repo": repo, "question": question}, timeout=30.0
     )
     if start.status_code == 404:
         response = httpx.post(
-            f"{CODEBASE_SEARCHER_URL}/research", json={"repo": repo, "question": question}, timeout=300.0
+            f"{CODEBASE_SEARCHER_URL}/research", headers=SERVICES_HEADERS, json={"repo": repo, "question": question}, timeout=300.0
         )
         response.raise_for_status()
         return _research_result(repo, question, response.json())
@@ -68,7 +69,7 @@ def research_repo(repo: str, question: str | None = None, progress=None, **_igno
     failures = 0
     while True:
         try:
-            poll = httpx.get(f"{CODEBASE_SEARCHER_URL}/research/jobs/{job['id']}", timeout=15.0)
+            poll = httpx.get(f"{CODEBASE_SEARCHER_URL}/research/jobs/{job['id']}", headers=SERVICES_HEADERS, timeout=15.0)
             if poll.status_code == 404:
                 raise RuntimeError("The analysis service restarted while this was running; ask again to start it over.")
             poll.raise_for_status()
@@ -103,7 +104,7 @@ def research_repo(repo: str, question: str | None = None, progress=None, **_igno
 
 
 def forget_repo(repo: str) -> str:
-    response = httpx.post(f"{CODEBASE_SEARCHER_URL}/forget", json={"repo": repo}, timeout=30.0)
+    response = httpx.post(f"{CODEBASE_SEARCHER_URL}/forget", headers=SERVICES_HEADERS, json={"repo": repo}, timeout=30.0)
     response.raise_for_status()
     return f"Deleted the local clone and index for \"{repo}\". Any findings notes already in the vault are untouched."
 
